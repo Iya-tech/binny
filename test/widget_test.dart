@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:binny_mobapp/screens/about_screen.dart';
+import 'package:binny_mobapp/screens/success_screen.dart';
+import 'package:binny_mobapp/services/gamification_service.dart';
+import 'package:binny_mobapp/services/history_service.dart';
+import 'package:binny_mobapp/theme/app_theme.dart';
+
+HistoryItem _makeItem({
+  required String id,
+  required String category,
+  required DateTime timestamp,
+  String name = 'Test Item',
+}) {
+  return HistoryItem(
+    id: id,
+    name: name,
+    category: category,
+    description: 'Dispose properly.',
+    imagePath: '',
+    timestamp: timestamp,
+    preparationSteps: const ['Step 1'],
+    secondaryTips: const [
+      {'title': 'Impact', 'description': 'Helps the planet.'},
+    ],
+  );
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('GamificationService', () {
+    test('returns expected base points per waste category', () {
+      expect(GamificationService.getPointsForCategory('BIODEGRADABLE'), 10);
+      expect(GamificationService.getPointsForCategory('NON-BIODEGRADABLE'), 10);
+      expect(GamificationService.getPointsForCategory('RECYCLABLE'), 15);
+      expect(GamificationService.getPointsForCategory('HAZARDOUS'), 25);
+      expect(GamificationService.getPointsForCategory('unknown'), 10);
+    });
+
+    test('computes streak multipliers accurately', () {
+      expect(GamificationService.getStreakMultiplier(1), 1.0);
+      expect(GamificationService.getStreakMultiplier(2), 1.0);
+      expect(GamificationService.getStreakMultiplier(3), 1.2);
+      expect(GamificationService.getStreakMultiplier(5), 1.2);
+      expect(GamificationService.getStreakMultiplier(6), 1.5);
+    });
+
+    test('calculates active current streak and resets if missed > 1 day', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 10);
+      final activeHistory = [
+        _makeItem(
+          id: '1',
+          category: 'RECYCLABLE',
+          timestamp: today.subtract(const Duration(days: 2)),
+        ),
+        _makeItem(
+          id: '2',
+          category: 'BIODEGRADABLE',
+          timestamp: today.subtract(const Duration(days: 1)),
+        ),
+        _makeItem(id: '3', category: 'HAZARDOUS', timestamp: today),
+      ];
+      expect(GamificationService.calculateCurrentStreak(activeHistory), 3);
+
+      final staleHistory = [
+        _makeItem(
+          id: 'old',
+          category: 'RECYCLABLE',
+          timestamp: today.subtract(const Duration(days: 4)),
+        ),
+      ];
+      expect(GamificationService.calculateCurrentStreak(staleHistory), 0);
+    });
+
+    test('applies streak multiplier when calculating total points', () {
+      final base = DateTime(2026, 6, 1, 9);
+      final items = [
+        _makeItem(id: '1', category: 'BIODEGRADABLE', timestamp: base), // 10
+        _makeItem(
+          id: '2',
+          category: 'BIODEGRADABLE',
+          timestamp: base.add(const Duration(days: 1)),
+        ), // 10
+        _makeItem(
+          id: '3',
+          category: 'BIODEGRADABLE',
+          timestamp: base.add(const Duration(days: 2)),
+        ), // 10 * 1.2 = 12
+      ];
+      expect(GamificationService.calculateTotalPoints(items), 32);
+    });
+
+    test('maps points to Eco-Rank levels correctly', () {
+      expect(GamificationService.getLevelInfo(0).currentLevel, 1);
+      expect(GamificationService.getLevelInfo(0).rankName, 'Eco Novice');
+      expect(GamificationService.getLevelInfo(100).currentLevel, 2);
+      expect(GamificationService.getLevelInfo(100).rankName, 'Waste Warrior');
+      expect(GamificationService.getLevelInfo(300).currentLevel, 3);
+      expect(
+        GamificationService.getLevelInfo(300).rankName,
+        'Green Ambassador',
+      );
+      expect(GamificationService.getLevelInfo(650).currentLevel, 4);
+      expect(GamificationService.getLevelInfo(650).rankName, 'Eco Sentinel');
+    });
+
+    test('unlocks Eco Novice on first scan and RA 9003 Scholar at 10 views',
+        () async {
+      final before = <HistoryItem>[];
+      final after = [
+        _makeItem(
+          id: 'first',
+          category: 'RECYCLABLE',
+          timestamp: DateTime.now(),
+        ),
+      ];
+
+      final unlocked = await GamificationService.checkNewBadgeUnlocks(
+        before,
+        after,
+      );
+      expect(unlocked.map((b) => b.id), contains('eco_novice'));
+
+      for (int i = 0; i < 10; i++) {
+        await GamificationService.incrementRa9003ViewCount();
+      }
+      final badges = await GamificationService.getBadges(after);
+      final scholar = badges.firstWhere((b) => b.id == 'ra9003_scholar');
+      expect(scholar.isUnlocked, isTrue);
+      expect(scholar.currentProgress, 10);
+    });
+  });
+
+  group('HistoryService', () {
+    test('stores, sorts newest-first, updates, deletes, and notifies', () async {
+      int notifications = 0;
+      void listener() => notifications++;
+      HistoryService.changeNotifier.addListener(listener);
+      addTearDown(
+        () => HistoryService.changeNotifier.removeListener(listener),
+      );
+
+      final older = _makeItem(
+        id: '1',
+        name: 'Banana Peel',
+        category: 'BIODEGRADABLE',
+        timestamp: DateTime(2026, 6, 1, 8),
+      );
+      final newer = _makeItem(
+        id: '2',
+        name: 'PET Bottle',
+        category: 'RECYCLABLE',
+        timestamp: DateTime(2026, 6, 2, 14),
+      );
+
+      await HistoryService.addHistoryItem(older);
+      await HistoryService.addHistoryItem(newer);
+
+      final list = await HistoryService.getHistory();
+      expect(list.length, 2);
+      expect(list.first.id, '2');
+      expect(notifications, 2);
+
+      await HistoryService.deleteHistoryItem('2');
+      final afterDelete = await HistoryService.getHistory();
+      expect(afterDelete.length, 1);
+      expect(afterDelete.first.id, '1');
+
+      await HistoryService.clearHistory();
+      expect(await HistoryService.getHistory(), isEmpty);
+    });
+  });
+
+  group('AppTheme category tokens', () {
+    test('provides consistent semantic colors and labels', () {
+      expect(AppTheme.getCategoryColor('BIODEGRADABLE'), AppTheme.bioColor);
+      expect(AppTheme.getCategoryColor('RECYCLABLE'), AppTheme.recyclableColor);
+      expect(
+        AppTheme.getCategoryColor('NON-BIODEGRADABLE'),
+        AppTheme.nonBioColor,
+      );
+      expect(AppTheme.getCategoryColor('HAZARDOUS'), AppTheme.hazardousColor);
+      expect(
+        AppTheme.getCategoryDisplayName('NON-BIODEGRADABLE'),
+        'Non-Biodegradable',
+      );
+    });
+  });
+
+  group('Widget smoke tests', () {
+    testWidgets('SuccessScreen renders recovery email cleanly', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: SuccessScreen(email: 'sofia@example.com')),
+      );
+      expect(find.text('Success!'), findsOneWidget);
+      expect(find.text('Back to Login'), findsOneWidget);
+    });
+
+    testWidgets('AboutScreen renders Binny mission and RA 9003 section', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
+      expect(find.text('About Binny'), findsOneWidget);
+      expect(find.text('Republic Act No. 9003'), findsOneWidget);
+    });
+  });
+}

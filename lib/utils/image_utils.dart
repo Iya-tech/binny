@@ -1,0 +1,195 @@
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
+
+class ImageUtils {
+  static Future<bool> isImageBlurry(String imagePath) async {
+    if (kIsWeb) return false;
+    return await compute(_calculateBlurriness, imagePath);
+  }
+
+  static bool _calculateBlurriness(String imagePath) {
+    try {
+      final File file = File(imagePath);
+      final bytes = file.readAsBytesSync();
+
+      // Decode image
+      img.Image? decodedImage = img.decodeImage(bytes);
+      if (decodedImage == null) {
+        return true; // Assume blurry/invalid if it can't decode
+      }
+
+      // Resize to speed up calculation. Blurriness is macro-level enough.
+      if (decodedImage.width > 500 || decodedImage.height > 500) {
+        final bool isWidthLarger = decodedImage.width > decodedImage.height;
+        decodedImage = img.copyResize(
+          decodedImage,
+          width: isWidthLarger ? 500 : null,
+          height: isWidthLarger ? null : 500,
+        );
+      }
+
+      // Convert to grayscale
+      final grayscaleImage = img.grayscale(decodedImage);
+
+      // Apply 3x3 Laplacian filter
+      //  0  1  0
+      //  1 -4  1
+      //  0  1  0
+      final width = grayscaleImage.width;
+      final height = grayscaleImage.height;
+
+      List<int> laplacianValues = [];
+      double sum = 0;
+
+      for (int y = 1; y < height - 1; y++) {
+        for (int x = 1; x < width - 1; x++) {
+          final top = grayscaleImage.getPixel(x, y - 1).r;
+          final bottom = grayscaleImage.getPixel(x, y + 1).r;
+          final left = grayscaleImage.getPixel(x - 1, y).r;
+          final right = grayscaleImage.getPixel(x + 1, y).r;
+          final center = grayscaleImage.getPixel(x, y).r;
+
+          final value = top + bottom + left + right - (4 * center);
+          laplacianValues.add(value.toInt());
+          sum += value;
+        }
+      }
+
+      if (laplacianValues.isEmpty) {
+        return true;
+      }
+
+      final mean = sum / laplacianValues.length;
+      double variance = 0;
+      for (final value in laplacianValues) {
+        variance += pow(value - mean, 2);
+      }
+      variance /= laplacianValues.length;
+
+      // Threshold set to 100 to ensure accurate blurriness detection.
+      // Images with variance < 100 will be flagged as blurry.
+      return variance < 100;
+    } catch (e) {
+      debugPrint("Blur calculation error: $e");
+      return false; // On error, don't block user
+    }
+  }
+
+  static Future<String?> addBinnyWatermark({
+    required String originalPath,
+    required String itemName,
+    required String category,
+  }) async {
+    if (kIsWeb) return null;
+    try {
+      final File file = File(originalPath);
+      if (!file.existsSync()) return null;
+
+      // Run CPU-heavy image compositing on a background isolate to keep the UI smooth.
+      return await compute(_applyWatermark, {
+        'path': originalPath,
+        'itemName': itemName,
+        'category': category,
+      });
+    } catch (e) {
+      debugPrint("Error adding watermark: $e");
+      return null;
+    }
+  }
+
+  static String? _applyWatermark(Map<String, String> params) {
+    try {
+      final String originalPath = params['path']!;
+      final String itemName = params['itemName']!;
+      final String category = params['category']!;
+
+      final File file = File(originalPath);
+      if (!file.existsSync()) return null;
+      final bytes = file.readAsBytesSync();
+
+      // Decode image
+      final img.Image? originalImage = img.decodeImage(bytes);
+      if (originalImage == null) return null;
+
+      final width = originalImage.width;
+      final height = originalImage.height;
+
+      // Define banner height (14% of image height, clamped between 80px and 240px)
+      final int bannerHeight = (height * 0.14).toInt().clamp(80, 240);
+      final int mainHeight = height + bannerHeight;
+
+      // Create a new canvas to append the banner at the bottom
+      final img.Image finalCanvas = img.Image(width: width, height: mainHeight);
+
+      // Copy original image into top part
+      img.compositeImage(finalCanvas, originalImage, dstX: 0, dstY: 0);
+
+      // Solid dark green background (Color 0xFF0D631B)
+      final bannerColor = img.ColorRgb8(13, 99, 27);
+      img.fillRect(
+        finalCanvas,
+        x1: 0,
+        y1: height,
+        x2: width,
+        y2: mainHeight,
+        color: bannerColor,
+      );
+
+      // Light green separator line (Color 0xFFACF4A4)
+      final lineColor = img.ColorRgb8(172, 244, 164);
+      img.drawLine(
+        finalCanvas,
+        x1: 0,
+        y1: height,
+        x2: width,
+        y2: height,
+        color: lineColor,
+        thickness: (bannerHeight * 0.05).toInt().clamp(2, 6),
+      );
+
+      img.BitmapFont fontTitle = img.arial48;
+      img.BitmapFont fontSub = img.arial24;
+      if (width < 600) {
+        fontTitle = img.arial24;
+        fontSub = img.arial14;
+      }
+
+      final int padX = (width * 0.05).toInt().clamp(16, 64);
+      final int padYTop = height + (bannerHeight * 0.20).toInt();
+      final int padYBottom = height + (bannerHeight * 0.58).toInt();
+
+      // Draw "BINNY VISION | CATEGORY"
+      img.drawString(
+        finalCanvas,
+        'BINNY VISION | ${category.toUpperCase()}',
+        font: fontTitle,
+        x: padX,
+        y: padYTop,
+        color: lineColor,
+      );
+
+      // Draw Subtitle: "$itemName - Sorted responsibly with #BinnyApp"
+      img.drawString(
+        finalCanvas,
+        '$itemName - Sorted responsibly with #BinnyApp',
+        font: fontSub,
+        x: padX,
+        y: padYBottom,
+        color: img.ColorRgb8(240, 240, 240),
+      );
+
+      // Encode and write to temporary file
+      final tempDir = Directory.systemTemp;
+      final String watermarkedPath =
+          '${tempDir.path}/binny_share_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final File watermarkedFile = File(watermarkedPath);
+      watermarkedFile.writeAsBytesSync(img.encodeJpg(finalCanvas));
+
+      return watermarkedPath;
+    } catch (e) {
+      return null;
+    }
+  }
+}
