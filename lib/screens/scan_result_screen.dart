@@ -91,8 +91,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
       );
 
       if (newlyUnlocked.isNotEmpty && mounted) {
-        for (var badge in newlyUnlocked) {
-          _showBadgeUnlockCelebration(badge);
+        for (final badge in newlyUnlocked) {
+          if (!mounted) break;
+          await _showBadgeUnlockCelebration(badge);
         }
       }
     } catch (e) {
@@ -100,143 +101,147 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     }
   }
 
-  void _showBadgeUnlockCelebration(BadgeItem badge) {
-    showDialog(
+  Future<void> _showBadgeUnlockCelebration(BadgeItem badge) {
+    return showDialog<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (context) {
+      builder: (dialogContext) {
         return BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Dialog(
             backgroundColor: Colors.transparent,
             elevation: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(32),
-                border: Border.all(
-                  color: badge.color.withValues(alpha: 0.25),
-                  width: 1.5,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 32,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: badge.color.withValues(alpha: 0.15),
-                    blurRadius: 36,
-                    offset: const Offset(0, 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(
+                    color: badge.color.withValues(alpha: 0.25),
+                    width: 1.5,
                   ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Header tag
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
+                  boxShadow: [
+                    BoxShadow(
+                      color: badge.color.withValues(alpha: 0.15),
+                      blurRadius: 36,
+                      offset: const Offset(0, 16),
                     ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFACF4A4).withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'NEW ACHIEVEMENT',
-                      style: GoogleFonts.manrope(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                        color: const Color(0xFF005312),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Header tag
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFACF4A4).withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'NEW ACHIEVEMENT',
+                        style: GoogleFonts.manrope(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                          color: const Color(0xFF005312),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // Glowing Badge Emblem with Custom colors
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 130,
-                        height: 130,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: badge.color.withValues(alpha: 0.08),
+                    // Glowing Badge Emblem with Custom colors
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 130,
+                          height: 130,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: badge.color.withValues(alpha: 0.08),
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 104,
-                        height: 104,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: badge.color.withValues(alpha: 0.18),
+                        Container(
+                          width: 104,
+                          height: 104,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: badge.color.withValues(alpha: 0.18),
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              badge.color.withValues(alpha: 0.8),
-                              badge.color,
+                        Container(
+                          width: 80,
+                          height: 80,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                badge.color.withValues(alpha: 0.8),
+                                badge.color,
+                              ],
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: badge.color.withValues(alpha: 0.45),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
+                              ),
                             ],
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: badge.color.withValues(alpha: 0.45),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
+                          child: Center(
+                            child: Icon(
+                              badge.icon,
+                              color: Colors.white,
+                              size: 38,
                             ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Icon(
-                            badge.icon,
-                            color: Colors.white,
-                            size: 38,
                           ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Badge Name
+                    Text(
+                      badge.name,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.onSurface,
+                        letterSpacing: -0.5,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Badge Name
-                  Text(
-                    badge.name,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.onSurface,
-                      letterSpacing: -0.5,
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
 
-                  // Milestone criteria description
-                  Text(
-                    badge.description,
-                    style: GoogleFonts.manrope(
-                      fontSize: 14,
-                      height: 1.6,
-                      color: AppTheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
+                    // Milestone criteria description
+                    Text(
+                      badge.description,
+                      style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        height: 1.6,
+                        color: AppTheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 32),
+                    const SizedBox(height: 28),
 
-                  // Action Button
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
+                    // Action Button
+                    Container(
                       width: double.infinity,
-                      height: 56,
+                      height: 54,
                       decoration: BoxDecoration(
                         gradient: AppTheme.leafGradient,
                         borderRadius: BorderRadius.circular(16),
@@ -248,19 +253,26 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                           ),
                         ],
                       ),
-                      child: Center(
-                        child: Text(
-                          'Claim Achievement',
-                          style: GoogleFonts.manrope(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => Navigator.pop(dialogContext),
+                          child: Center(
+                            child: Text(
+                              'Claim Achievement',
+                              style: GoogleFonts.manrope(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -335,16 +347,29 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     if (isNetworkOrWeb) {
       await SharePlus.instance.share(ShareParams(text: text));
     } else {
-      bool dialogShown = false;
+      BuildContext? loadingDialogContext;
       if (mounted) {
-        dialogShown = true;
-        showDialog(
+        showDialog<void>(
           context: context,
           barrierDismissible: false,
-          builder: (context) => const Center(
-            child: CircularProgressIndicator(color: AppTheme.primary),
-          ),
+          builder: (dCtx) {
+            loadingDialogContext = dCtx;
+            return const PopScope(
+              canPop: false,
+              child: Center(
+                child: CircularProgressIndicator(color: AppTheme.primary),
+              ),
+            );
+          },
         );
+      }
+
+      void closeLoadingDialog() {
+        final dCtx = loadingDialogContext;
+        if (dCtx != null && dCtx.mounted) {
+          loadingDialogContext = null;
+          Navigator.of(dCtx).pop();
+        }
       }
 
       try {
@@ -354,26 +379,19 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           category: widget.result.category,
         );
 
-        if (dialogShown && mounted) {
-          dialogShown = false;
-          Navigator.pop(context); // Dismiss loading dialog
-        }
+        closeLoadingDialog();
 
         if (watermarkedPath != null) {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(watermarkedPath)], text: text),
           );
         } else {
-          // Fallback if watermarking fails
           await SharePlus.instance.share(
             ShareParams(files: [widget.photo], text: text),
           );
         }
       } catch (e) {
-        if (dialogShown && mounted) {
-          dialogShown = false;
-          Navigator.pop(context); // Dismiss loading dialog if open
-        }
+        closeLoadingDialog();
         await SharePlus.instance.share(
           ShareParams(files: [widget.photo], text: text),
         );
@@ -444,8 +462,37 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           // ── Frosted Top Bar ──
           const BinnyTopBar(showLogo: true),
 
-          // Shared Floating Navigation
-          BinnyBottomNav(activeIndex: widget.fromHistory ? 2 : 1),
+          // Shared Floating Navigation with explicit tab handling
+          BinnyBottomNav(
+            activeIndex: widget.fromHistory ? 2 : 1,
+            onTap: (index) {
+              if (index == 0) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  '/home',
+                  (route) => false,
+                );
+              } else if (index == 1) {
+                if (widget.fromHistory) {
+                  Navigator.pushReplacementNamed(context, '/scanner');
+                } else {
+                  Navigator.pop(context);
+                }
+              } else if (index == 2) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  '/history',
+                  (route) => false,
+                );
+              } else if (index == 3) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  '/guide',
+                  (route) => false,
+                );
+              }
+            },
+          ),
         ],
       ),
     );
@@ -495,7 +542,11 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.schedule, color: Colors.white, size: 14),
+                      const Icon(
+                        Icons.schedule_rounded,
+                        color: Colors.white,
+                        size: 14,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         '$date, $time',
@@ -618,8 +669,10 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -654,79 +707,69 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.bolt_rounded,
-                            color: AppTheme.primary,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 2),
-                          Text(
-                            '+$_pointsAwarded XP',
-                            style: GoogleFonts.manrope(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              color: AppTheme.primary,
-                            ),
-                          ),
-                        ],
+                    const Icon(
+                      Icons.bolt_rounded,
+                      color: AppTheme.primary,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      '+$_pointsAwarded XP',
+                      style: GoogleFonts.manrope(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.primary,
                       ),
                     ),
-                    if (_streakMultiplier > 1.0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF3E0),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: const Color(0xFFFFB74D),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.whatshot_rounded,
-                              color: Color(0xFFE65100),
-                              size: 14,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${_streakMultiplier}x Streak',
-                              style: GoogleFonts.manrope(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: const Color(0xFFE65100),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                   ],
                 ),
               ),
+              if (_streakMultiplier > 1.0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFFFB74D),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.whatshot_rounded,
+                        color: Color(0xFFE65100),
+                        size: 14,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${_streakMultiplier}x Streak',
+                        style: GoogleFonts.manrope(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: const Color(0xFFE65100),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -757,7 +800,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
 
   Widget _buildDetailGrid(String date, String time) {
     return _buildInfoSmallCard(
-      icon: Icons.calendar_today,
+      icon: Icons.calendar_today_rounded,
       label: 'SCANNED ON',
       value: '$date, $time',
     );
@@ -820,7 +863,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
       children: [
         _buildActionButton(
           label: 'View Disposal Tips',
-          icon: Icons.visibility,
+          icon: Icons.visibility_rounded,
           isPrimary: true,
           onPressed: () {
             Navigator.push(
@@ -857,7 +900,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             Expanded(
               child: _buildActionButton(
                 label: 'Scan Another',
-                icon: Icons.center_focus_strong,
+                icon: Icons.center_focus_strong_rounded,
                 isPrimary: false,
                 onPressed: () {
                   if (widget.fromHistory) {
@@ -868,11 +911,11 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 },
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: _buildActionButton(
                 label: 'Share Result',
-                icon: Icons.share,
+                icon: Icons.share_rounded,
                 isPrimary: false,
                 onPressed: _shareResult,
               ),
@@ -923,24 +966,31 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(20),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: isPrimary ? Colors.white : AppTheme.primary,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: GoogleFonts.manrope(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: isPrimary ? Colors.white : AppTheme.onSurface,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: isPrimary ? Colors.white : AppTheme.primary,
+                  size: 19,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.manrope(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: isPrimary ? Colors.white : AppTheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -991,28 +1041,42 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 onPressed: _isSubmittingFeedback
                     ? null
                     : () => _submitFeedback(true),
-                icon: const Icon(Icons.thumb_up_alt_outlined),
-                label: const Text('Yes, Correct'),
+                icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
+                label: const Text(
+                  'Yes, Correct',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  side: BorderSide(color: AppTheme.outlineVariant),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 15,
+                    horizontal: 10,
+                  ),
+                  side: const BorderSide(color: AppTheme.outlineVariant),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _isSubmittingFeedback
                     ? null
                     : () => _submitFeedback(false),
-                icon: const Icon(Icons.thumb_down_alt_outlined),
-                label: const Text('No, Incorrect'),
+                icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
+                label: const Text(
+                  'No, Incorrect',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  side: BorderSide(color: AppTheme.outlineVariant),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 15,
+                    horizontal: 10,
+                  ),
+                  side: const BorderSide(color: AppTheme.outlineVariant),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),

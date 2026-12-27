@@ -1,4 +1,3 @@
-// dart:io no longer needed — bytes are passed in directly via XFile.readAsBytes()
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -8,6 +7,8 @@ import '../models/scan_result.dart';
 import '../theme/app_theme.dart';
 
 class GeminiService {
+  static const Duration _requestTimeout = Duration(seconds: 30);
+
   // Prefer build-time `--dart-define=GEMINI_API_KEY=...` (recommended for web/release),
   // falling back to local `.env` during development.
   static const String _dartDefineApiKey = String.fromEnvironment(
@@ -24,7 +25,8 @@ class GeminiService {
     return '';
   }
 
-  static String _detectMimeType(Uint8List bytes) {
+  /// Detects common image MIME types from magic bytes.
+  static String detectMimeType(Uint8List bytes) {
     if (bytes.length >= 4 &&
         bytes[0] == 0x89 &&
         bytes[1] == 0x50 &&
@@ -43,11 +45,74 @@ class GeminiService {
         bytes[11] == 0x50) {
       return 'image/webp';
     }
-    // Default to JPEG for camera captures and most gallery images
+    if (bytes.length >= 3 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46) {
+      return 'image/gif';
+    }
     return 'image/jpeg';
   }
 
+  /// Normalizes any Gemini category string into one of the four canonical RA 9003 values.
+  static String normalizeCategory(String? raw) {
+    final cleaned = (raw ?? '').trim().toUpperCase().replaceAll('_', '-');
+    if (cleaned == 'BIODEGRADABLE' ||
+        cleaned.contains('ORGANIC') ||
+        cleaned.contains('COMPOST')) {
+      return 'BIODEGRADABLE';
+    }
+    if (cleaned == 'NON-BIODEGRADABLE' ||
+        cleaned == 'NON BIODEGRADABLE' ||
+        cleaned == 'NONBIODEGRADABLE' ||
+        cleaned.contains('RESIDUAL')) {
+      return 'NON-BIODEGRADABLE';
+    }
+    if (cleaned == 'RECYCLABLE' || cleaned.contains('RECYCL')) {
+      return 'RECYCLABLE';
+    }
+    if (cleaned == 'HAZARDOUS' ||
+        cleaned.contains('TOXIC') ||
+        cleaned.contains('SPECIAL') ||
+        cleaned.contains('E-WASTE')) {
+      return 'HAZARDOUS';
+    }
+    return 'NON-BIODEGRADABLE';
+  }
+
+  /// Extracts a JSON object cleanly even if wrapped in markdown code fences or extra prose.
+  static Map<String, dynamic> parseJsonResponse(String rawText) {
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) {
+      throw Exception('Empty response from Gemini.');
+    }
+
+    String candidate = trimmed;
+    final fenceMatch = RegExp(
+      r'```(?:json)?\s*([\s\S]*?)\s*```',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (fenceMatch != null && fenceMatch.group(1) != null) {
+      candidate = fenceMatch.group(1)!.trim();
+    } else {
+      final start = trimmed.indexOf('{');
+      final end = trimmed.lastIndexOf('}');
+      if (start != -1 && end > start) {
+        candidate = trimmed.substring(start, end + 1);
+      }
+    }
+
+    final decoded = jsonDecode(candidate);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('Invalid JSON format from Gemini.');
+    }
+    return decoded;
+  }
+
   static Future<ScanResult?> classifyWaste(Uint8List imageBytes) async {
+    if (imageBytes.isEmpty) {
+      throw Exception('Invalid empty image data.');
+    }
     if (_apiKey.isEmpty) {
       throw Exception('Missing Gemini API Key. Please add it to .env');
     }
@@ -58,20 +123,15 @@ class GeminiService {
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           responseMimeType: 'application/json',
-          temperature: 0.1, // Low temperature for consistent classification
+          temperature: 0.1,
         ),
-        // System instruction speeds up response by steering away from
-        // lengthy thinking mode — classification does not need step-by-step
-        // reasoning, which adds 5-15s of unnecessary latency.
         systemInstruction: Content.system(
           'You are a fast, precise waste classification engine. '
           'Do not explain your reasoning. Only output valid JSON.',
         ),
       );
 
-      // Detect actual MIME type from magic bytes — never assume JPEG
-      // (PNG gallery picks would fail if misidentified).
-      final String mimeType = _detectMimeType(imageBytes);
+      final String mimeType = detectMimeType(imageBytes);
 
       final prompt = TextPart('''
 You are an expert waste sorting assistant for the Philippines, trained to help everyday people dispose of their trash correctly.
@@ -107,71 +167,69 @@ Respond strictly in this JSON format:
 
       final imageParts = [DataPart(mimeType, imageBytes)];
 
-      final response = await model.generateContent([
-        Content.multi([prompt, ...imageParts]),
-      ]);
+      final response = await model
+          .generateContent([
+            Content.multi([prompt, ...imageParts]),
+          ])
+          .timeout(_requestTimeout);
 
-      if (response.text == null) {
-        throw Exception("Empty response from Gemini.");
+      final rawText = response.text;
+      if (rawText == null || rawText.trim().isEmpty) {
+        throw Exception('Empty response from Gemini.');
       }
 
-      // Safe JSON Sanitizer: strips any markdown code blocks if present
-      String cleanJsonText = response.text!.trim();
-      if (cleanJsonText.startsWith('```')) {
-        final lines = cleanJsonText.split('\n');
-        if (lines.first.startsWith('```')) {
-          lines.removeAt(0);
-        }
-        if (lines.isNotEmpty && lines.last.startsWith('```')) {
-          lines.removeLast();
-        }
-        cleanJsonText = lines.join('\n').trim();
+      final jsonMap = parseJsonResponse(rawText);
+
+      if (jsonMap['error']?.toString().toUpperCase() == 'OUT_OF_SCOPE') {
+        throw Exception('OUT_OF_SCOPE');
       }
 
-      final decoded = jsonDecode(cleanJsonText);
-      if (decoded is! Map<String, dynamic>) {
-        throw Exception("Invalid JSON format from Gemini");
-      }
-      final jsonMap = decoded;
+      final category = normalizeCategory(jsonMap['category']?.toString());
 
-      if (jsonMap.containsKey('error') && jsonMap['error'] == 'OUT_OF_SCOPE') {
-        throw Exception("OUT_OF_SCOPE");
-      }
+      final rawName = jsonMap['name']?.toString().trim() ?? '';
+      final name = rawName.isEmpty ? 'Unknown Waste Item' : rawName;
 
-      final category =
-          jsonMap['category']?.toString().toUpperCase() ?? 'NON-BIODEGRADABLE';
+      final rawDesc = jsonMap['description']?.toString().trim() ?? '';
+      final description = rawDesc.isEmpty
+          ? 'Dispose of this item in the proper ${AppTheme.getCategoryDisplayName(category).toLowerCase()} bin.'
+          : rawDesc;
 
       final rawPrepSteps = jsonMap['preparationSteps'];
       final List<String> prepStepsList = rawPrepSteps is List
-          ? rawPrepSteps.map((e) => e.toString()).toList()
+          ? rawPrepSteps
+                .map((e) => e.toString().trim())
+                .where((s) => s.isNotEmpty)
+                .toList()
           : [];
 
       final rawSecTips = jsonMap['secondaryTips'];
       final List<Map<String, String>> secTipsList = rawSecTips is List
-          ? rawSecTips.map((e) {
-              if (e is Map) {
-                return {
-                  "title": e['title']?.toString() ?? "",
-                  "description": e['description']?.toString() ?? "",
-                };
-              }
-              return {"title": "General Tip", "description": e.toString()};
-            }).toList()
+          ? rawSecTips
+                .map<Map<String, String>>((e) {
+                  if (e is Map) {
+                    return {
+                      'title': e['title']?.toString().trim() ?? 'Tip',
+                      'description': e['description']?.toString().trim() ?? '',
+                    };
+                  }
+                  return {'title': 'General Tip', 'description': e.toString().trim()};
+                })
+                .where((tip) => (tip['description'] ?? '').isNotEmpty)
+                .toList()
           : [];
 
       return ScanResult(
-        name: jsonMap['name']?.toString() ?? 'Unknown Object',
+        name: name,
         category: category,
-        description:
-            jsonMap['description']?.toString() ?? 'Dispose of properly.',
+        description: description,
         icon: AppTheme.getCategoryIcon(category),
         categoryColor: AppTheme.getCategoryColor(category),
-        tip: jsonMap['description']?.toString(),
+        tip: description,
         preparationSteps: prepStepsList,
         secondaryTips: secTipsList,
       );
     } catch (e) {
-      debugPrint("Gemini Classification Error: $e");
+      debugPrint('Gemini Classification Error: $e');
       rethrow;
     }
   }

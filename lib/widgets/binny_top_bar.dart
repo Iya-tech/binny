@@ -119,20 +119,27 @@ class BinnyTopBar extends StatelessWidget {
   }
 
   Widget _buildBackButton(BuildContext context, Color colorTheme) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => Navigator.pop(context),
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: 40,
-          height: 40,
-          margin: const EdgeInsets.only(left: 4),
-          decoration: BoxDecoration(
-            color: colorTheme.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
+    return Tooltip(
+      message: 'Back',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.pop(context);
+            }
+          },
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 40,
+            height: 40,
+            margin: const EdgeInsets.only(left: 4),
+            decoration: BoxDecoration(
+              color: colorTheme.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(Icons.arrow_back_rounded, color: colorTheme, size: 22),
           ),
-          child: Icon(Icons.arrow_back_rounded, color: colorTheme, size: 22),
         ),
       ),
     );

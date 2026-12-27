@@ -20,6 +20,7 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
   late XFile _selectedImage;
   final ImagePicker _picker = ImagePicker();
   String _fileSize = '—';
+  int _sizeRequestId = 0;
 
   @override
   void initState() {
@@ -29,9 +30,10 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
   }
 
   Future<void> _calculateFileSize() async {
+    final requestId = ++_sizeRequestId;
     try {
       final bytes = await _selectedImage.length();
-      if (!mounted) return;
+      if (!mounted || requestId != _sizeRequestId) return;
       final String formattedSize;
       if (bytes < 1024 * 1024) {
         formattedSize = "${(bytes / 1024).toStringAsFixed(0)} KB";
@@ -47,13 +49,28 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
   }
 
   Future<void> _changePhoto() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) {
+    try {
+      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+      if (image != null) {
+        if (!mounted) return;
+        setState(() {
+          _selectedImage = image;
+        });
+        _calculateFileSize();
+      }
+    } catch (e) {
+      debugPrint('Error replacing photo: $e');
       if (!mounted) return;
-      setState(() {
-        _selectedImage = image;
-      });
-      _calculateFileSize();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not open photo library. Please try again.',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: AppTheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -147,28 +164,34 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
+                      Tooltip(
+                        message: 'Back',
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: AppTheme.outlineVariant.withValues(
-                                    alpha: 0.15,
+                            child: Material(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              child: InkWell(
+                                onTap: () => Navigator.pop(context),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppTheme.outlineVariant.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      width: 1,
+                                    ),
                                   ),
-                                  width: 1,
+                                  child: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: AppTheme.primary,
+                                    size: 20,
+                                  ),
                                 ),
-                              ),
-                              child: const Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                color: AppTheme.primary,
-                                size: 18,
                               ),
                             ),
                           ),
@@ -499,25 +522,32 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(20),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: isPrimary ? Colors.white : AppTheme.primary,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
                   color: isPrimary ? Colors.white : AppTheme.primary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.1,
+                  size: 18,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      color: isPrimary ? Colors.white : AppTheme.primary,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

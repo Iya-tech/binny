@@ -20,11 +20,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   void initState() {
     super.initState();
-    _emailFocus.addListener(() => setState(() {}));
+    _emailFocus.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _emailFocus.removeListener(_onFocusChanged);
     _emailController.dispose();
     _emailFocus.dispose();
     super.dispose();

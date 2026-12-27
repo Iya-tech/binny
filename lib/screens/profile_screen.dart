@@ -37,57 +37,91 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadProfileData();
+    HistoryService.changeNotifier.addListener(_onStatsChanged);
+  }
+
+  @override
+  void dispose() {
+    HistoryService.changeNotifier.removeListener(_onStatsChanged);
+    super.dispose();
+  }
+
+  void _onStatsChanged() {
+    _loadLocalGamification();
+  }
+
+  Future<void> _loadLocalGamification() async {
+    try {
+      final history = await HistoryService.getHistory();
+      final points = await GamificationService.getPersistentTotalPoints(
+        history,
+      );
+      final levelInfo = GamificationService.getLevelInfo(points);
+      final badges = await GamificationService.getBadges(history);
+
+      if (mounted) {
+        setState(() {
+          _totalScans = history.length;
+          _totalPoints = points;
+          _levelInfo = levelInfo;
+          _badges = badges;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading local gamification: $e');
+    }
   }
 
   Future<void> _loadProfileData() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _userEmail = user.email ?? '';
+        _userName =
+            (user.displayName != null && user.displayName!.trim().isNotEmpty)
+            ? user.displayName!.trim()
+            : HomeScreen.cachedName;
+      });
+    }
+
+    // Load local gamification independently of Firestore so offline mode still
+    // displays Eco-Points, Rank, and Badges reliably.
+    await Future.wait([
+      _loadLocalGamification(),
+      _loadFirestoreProfile(user),
+    ]);
+
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadFirestoreProfile(User user) async {
     try {
-      final user = _auth.currentUser;
-      if (user != null) {
-        if (mounted) {
+      final doc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .get()
+          .timeout(const Duration(seconds: 8));
+      if (doc.exists && doc.data() != null) {
+        final fullName = doc.data()!['name']?.toString().trim() ?? 'User';
+        final firstName = fullName.split(' ').first;
+        if (mounted && fullName.isNotEmpty) {
           setState(() {
-            _userEmail = user.email ?? "";
-            _userName = HomeScreen.cachedName;
+            _userName = fullName;
           });
         }
-
-        final doc = await _firestore.collection('users').doc(user.uid).get();
-        if (doc.exists && doc.data() != null) {
-          final fullName = doc.data()!['name'] as String? ?? "User";
-          final firstName = fullName.trim().split(' ').first;
-          if (mounted) {
-            setState(() {
-              _userName = fullName;
-            });
-          }
-          // Cache first name locally for the Home greeting
-          HomeScreen.cachedName = firstName.isNotEmpty ? firstName : "User";
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('cached_user_name', HomeScreen.cachedName);
-        }
-
-        // Load historical scans for Eco-Tier calculation
-        final history = await HistoryService.getHistory();
-        final points = GamificationService.calculateTotalPoints(history);
-        final levelInfo = GamificationService.getLevelInfo(points);
-        final badges = await GamificationService.getBadges(history);
-
-        if (mounted) {
-          setState(() {
-            _totalScans = history.length;
-            _totalPoints = points;
-            _levelInfo = levelInfo;
-            _badges = badges;
-          });
-        }
+        HomeScreen.cachedName = firstName.isNotEmpty ? firstName : 'User';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cached_user_name', HomeScreen.cachedName);
       }
     } catch (e) {
-      debugPrint("Error loading profile: $e");
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      debugPrint('Error fetching Firestore profile: $e');
     }
   }
 
@@ -269,9 +303,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title.toUpperCase(),
         style: GoogleFonts.manrope(
           fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1.5,
-          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.6),
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.4,
+          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
         ),
       ),
     );
@@ -440,7 +474,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${levelInfo.pointsInCurrentLevel} / ${levelInfo.pointsNeededForNextLevel} XP',
+                levelInfo.currentLevel >= 4
+                    ? 'Max Rank Achieved!'
+                    : '${levelInfo.pointsInCurrentLevel} / ${levelInfo.pointsNeededForNextLevel} XP',
                 style: GoogleFonts.manrope(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -448,10 +484,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               Text(
-                '$_totalScans solid scans',
+                '$_totalScans scan${_totalScans == 1 ? '' : 's'}',
                 style: GoogleFonts.manrope(
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                   color: AppTheme.onSurfaceVariant,
                 ),
               ),
@@ -495,7 +531,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           const SizedBox(height: 16),
 
-          // 3x2 Badge Grid
+          // 3-column Badge Grid with fixed vertical extent to prevent font-scale overflow
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -503,9 +539,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
               crossAxisSpacing: 12,
-              mainAxisSpacing: 16,
-              childAspectRatio:
-                  0.78, // taller grid cells to accommodate badge labels on small screens
+              mainAxisSpacing: 14,
+              mainAxisExtent: 98,
             ),
             itemBuilder: (context, index) {
               final badge = _badges[index];
@@ -630,7 +665,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final progressPercent = (badge.currentProgress / badge.targetProgress)
             .clamp(0.0, 1.0);
 
-        return Center(
+        return Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1.0,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: ClipRRect(
@@ -1097,157 +1134,145 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Displays custom edit name popup
+  // Displays custom edit name popup using a dedicated StatefulWidget so its
+  // controllers are disposed safely after the dialog's closing animation finishes.
   Future<void> _showEditNameDialog() async {
-    final controller = TextEditingController(text: _userName);
-    final focusNode = FocusNode();
-    String? nameError;
-    // Store a reference to StatefulBuilder's setState so the listener can trigger it.
-    StateSetter? dialogSetState;
-    focusNode.addListener(() {
-      dialogSetState?.call(() {});
-    });
+    final messenger = ScaffoldMessenger.of(context);
+    final newName = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (dialogContext) => _EditNameDialog(initialName: _userName),
+    );
+    if (newName == null || newName.isEmpty || !mounted) return;
 
-    await showDialog(
+    setState(() => _isLoading = true);
+    try {
+      final user = _auth.currentUser;
+      if (user != null) {
+        await user.updateDisplayName(newName);
+        await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .set({'name': newName}, SetOptions(merge: true))
+            .timeout(const Duration(seconds: 8));
+
+        final firstName = newName.split(' ').first;
+        HomeScreen.cachedName = firstName.isNotEmpty ? firstName : 'User';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cached_user_name', HomeScreen.cachedName);
+
+        if (mounted) {
+          setState(() => _userName = newName);
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                'Display name updated successfully!',
+                style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: AppTheme.primary,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              margin: const EdgeInsets.all(16),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to update name: $e');
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to update display name. Please try again.',
+              style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+            ),
+            backgroundColor: AppTheme.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            margin: const EdgeInsets.all(16),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  // Sends password reset link email
+  Future<void> _sendPasswordResetEmail() async {
+    if (_userEmail.trim().isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (builderContext, setStateBuilder) {
-            dialogSetState = setStateBuilder;
-
-            return BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: Dialog(
-                backgroundColor: Colors.transparent,
-                child: Container(
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.1),
-                        blurRadius: 32,
-                        offset: const Offset(0, 16),
-                      ),
-                    ],
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    width: 1.5,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Update Name',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 22,
-                          color: AppTheme.onSurface,
-                          letterSpacing: -0.5,
-                        ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 32,
+                      offset: const Offset(0, 16),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Reset Password',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: AppTheme.onSurface,
+                        letterSpacing: -0.5,
                       ),
-                      const SizedBox(height: 20),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: nameError != null
-                                ? AppTheme.error.withValues(alpha: 0.65)
-                                : focusNode.hasFocus
-                                ? AppTheme.primary
-                                : AppTheme.outlineVariant.withValues(
-                                    alpha: 0.3,
-                                  ),
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            if (focusNode.hasFocus && nameError == null)
-                              BoxShadow(
-                                color: AppTheme.primary.withValues(alpha: 0.12),
-                                blurRadius: 10,
-                                offset: const Offset(0, 2),
-                              )
-                            else
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.02),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                          ],
-                        ),
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          textCapitalization: TextCapitalization.words,
-                          onChanged: (_) {
-                            if (nameError != null) {
-                              setStateBuilder(() => nameError = null);
-                            }
-                          },
-                          style: GoogleFonts.manrope(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.onSurface,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Enter your name',
-                            hintStyle: GoogleFonts.manrope(
-                              color: AppTheme.onSurfaceVariant.withValues(
-                                alpha: 0.4,
-                              ),
-                              fontSize: 14,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
-                          ),
-                        ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'We will dispatch a secure password reset link to your registered email address:\n\n$_userEmail',
+                      style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.6,
+                        fontWeight: FontWeight.w500,
                       ),
-                      if (nameError != null) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.error_outline_rounded,
-                              color: AppTheme.error,
-                              size: 14,
+                    ),
+                    const SizedBox(height: 28),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: AppTheme.surfaceContainerHigh.withValues(
+                              alpha: 0.5,
                             ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                nameError!,
-                                style: GoogleFonts.manrope(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.error,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 28),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
                               onTap: () => Navigator.pop(dialogContext),
                               child: Container(
                                 height: 50,
                                 decoration: BoxDecoration(
-                                  color: AppTheme.surfaceContainerHigh
-                                      .withValues(alpha: 0.5),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: AppTheme.outlineVariant.withValues(
@@ -1268,66 +1293,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                final newName = controller.text.trim();
-                                if (newName.isEmpty) {
-                                  setStateBuilder(
-                                    () => nameError = 'Name cannot be empty.',
-                                  );
-                                  return;
-                                }
-                                if (newName.length < 2 ||
-                                    newName.contains(RegExp(r'[0-9]'))) {
-                                  setStateBuilder(
-                                    () => nameError =
-                                        'Min 2 letters, no numbers allowed.',
-                                  );
-                                  return;
-                                }
-
-                                Navigator.pop(dialogContext);
-                                setState(() {
-                                  _isLoading = true;
-                                });
-                                try {
-                                  final user = _auth.currentUser;
-                                  if (user != null) {
-                                    // Update Auth profile
-                                    await user.updateDisplayName(newName);
-
-                                    // Merge into Firestore document safely
-                                    await _firestore
-                                        .collection('users')
-                                        .doc(user.uid)
-                                        .set({
-                                          'name': newName,
-                                        }, SetOptions(merge: true));
-
-                                    // Cache first name for Home greeting
-                                    final firstName = newName.split(' ').first;
-                                    HomeScreen.cachedName = firstName;
-                                    final prefs =
-                                        await SharedPreferences.getInstance();
-                                    await prefs.setString(
-                                      'cached_user_name',
-                                      firstName,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            height: 50,
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.leafGradient,
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primary.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () async {
+                                  Navigator.pop(dialogContext);
+                                  try {
+                                    await _auth.sendPasswordResetEmail(
+                                      email: _userEmail,
                                     );
-
-                                    if (mounted) {
-                                      setState(() {
-                                        _userName = newName;
-                                      });
-                                    }
-
                                     if (mounted) {
                                       messenger.showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                            'Display name updated successfully!',
+                                            'Password reset email sent! Please check your inbox.',
                                             style: GoogleFonts.manrope(
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -1343,55 +1341,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ),
                                       );
                                     }
-                                  }
-                                } catch (e) {
-                                  debugPrint("Failed to update name: $e");
-                                  if (mounted) {
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Failed to update display name. Please try again.',
-                                          style: GoogleFonts.manrope(
-                                            fontWeight: FontWeight.w600,
+                                  } catch (e) {
+                                    debugPrint('Failed to reset password: $e');
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Failed to send reset email. Please try again later.',
+                                            style: GoogleFonts.manrope(
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
-                                        ),
-                                        backgroundColor: AppTheme.error,
-                                        behavior: SnackBarBehavior.floating,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
+                                          backgroundColor: AppTheme.error,
+                                          behavior: SnackBarBehavior.floating,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
                                           ),
+                                          margin: const EdgeInsets.all(16),
                                         ),
-                                        margin: const EdgeInsets.all(16),
-                                      ),
-                                    );
+                                      );
+                                    }
                                   }
-                                } finally {
-                                  if (mounted) {
-                                    setState(() {
-                                      _isLoading = false;
-                                    });
-                                  }
-                                }
-                              },
-                              child: Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  gradient: AppTheme.leafGradient,
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: AppTheme.primary.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
+                                },
                                 child: Center(
                                   child: Text(
-                                    'Save',
+                                    'Send',
                                     style: GoogleFonts.manrope(
                                       fontWeight: FontWeight.bold,
                                       color: Colors.white,
@@ -1402,184 +1378,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-    controller.dispose();
-    focusNode.dispose();
-  }
-
-  // Sends password reset link email
-  Future<void> _sendPasswordResetEmail() async {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (context) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Dialog(
-            backgroundColor: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 32,
-                    offset: const Offset(0, 16),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Reset Password',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
-                      color: AppTheme.onSurface,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'We will dispatch a password reset secure link to your registered email address:\n\n$_userEmail',
-                    style: GoogleFonts.manrope(
-                      fontSize: 14,
-                      color: AppTheme.onSurfaceVariant,
-                      height: 1.6,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => Navigator.pop(context),
-                          child: Container(
-                            height: 50,
-                            decoration: BoxDecoration(
-                              color: AppTheme.surfaceContainerHigh.withValues(
-                                alpha: 0.5,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: AppTheme.outlineVariant.withValues(
-                                  alpha: 0.2,
-                                ),
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                'Cancel',
-                                style: GoogleFonts.manrope(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.onSurfaceVariant,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            Navigator.pop(context);
-                            try {
-                              await _auth.sendPasswordResetEmail(
-                                email: _userEmail,
-                              );
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Password reset email sent successfully! Please check your inbox.',
-                                      style: GoogleFonts.manrope(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    backgroundColor: AppTheme.primary,
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    margin: const EdgeInsets.all(16),
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              debugPrint("Failed to reset password: $e");
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Failed to send reset email. Please try again later.',
-                                      style: GoogleFonts.manrope(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    backgroundColor: AppTheme.error,
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    margin: const EdgeInsets.all(16),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          child: Container(
-                            height: 50,
-                            decoration: BoxDecoration(
-                              gradient: AppTheme.leafGradient,
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Text(
-                                'Send',
-                                style: GoogleFonts.manrope(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1591,7 +1394,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Confirm Sign out
   void _showSignoutConfirmationDialog(BuildContext parentContext) {
     final navigator = Navigator.of(parentContext);
-    showDialog(
+    showDialog<void>(
       context: parentContext,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (BuildContext dialogContext) {
@@ -1599,58 +1402,373 @@ class _ProfileScreenState extends State<ProfileScreen> {
           filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
           child: Dialog(
             backgroundColor: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  width: 1.5,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 32,
+                      offset: const Offset(0, 16),
+                    ),
+                  ],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 32,
-                    offset: const Offset(0, 16),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Log Out',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
-                      color: AppTheme.onSurface,
-                      letterSpacing: -0.5,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Log Out',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: AppTheme.onSurface,
+                        letterSpacing: -0.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Are you sure you want to log out of Binny?',
-                    style: GoogleFonts.manrope(
-                      fontSize: 15,
-                      color: AppTheme.onSurfaceVariant,
-                      height: 1.5,
-                      fontWeight: FontWeight.w500,
+                    const SizedBox(height: 16),
+                    Text(
+                      'Are you sure you want to log out of Binny?',
+                      style: GoogleFonts.manrope(
+                        fontSize: 15,
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.5,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 28),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => Navigator.pop(dialogContext),
+                    const SizedBox(height: 28),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: AppTheme.surfaceContainerHigh.withValues(
+                              alpha: 0.5,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => Navigator.pop(dialogContext),
+                              child: Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppTheme.outlineVariant.withValues(
+                                      alpha: 0.2,
+                                    ),
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'Cancel',
+                                    style: GoogleFonts.manrope(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.onSurfaceVariant,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
                           child: Container(
                             height: 50,
                             decoration: BoxDecoration(
-                              color: AppTheme.surfaceContainerHigh.withValues(
-                                alpha: 0.5,
+                              gradient: AppTheme.leafGradient,
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primary.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () async {
+                                  Navigator.pop(dialogContext);
+                                  if (mounted) {
+                                    setState(() => _isLoading = true);
+                                  }
+                                  HomeScreen.cachedName = 'User';
+                                  try {
+                                    final prefs =
+                                        await SharedPreferences.getInstance();
+                                    await prefs.remove('cached_user_name');
+                                  } catch (e) {
+                                    debugPrint('Failed to clear prefs: $e');
+                                  }
+                                  await _auth.signOut();
+                                  if (mounted) {
+                                    navigator.pushNamedAndRemoveUntil(
+                                      '/login',
+                                      (route) => false,
+                                    );
+                                  }
+                                },
+                                child: Center(
+                                  child: Text(
+                                    'Yes, Logout',
+                                    style: GoogleFonts.manrope(
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
                               ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Account Deletion Dialog using a dedicated StatefulWidget so controllers
+  // dispose safely after exit animation and tapping outside cannot crash mid-delete.
+  Future<void> _showDeleteAccountDialog(BuildContext parentContext) async {
+    final messenger = ScaffoldMessenger.of(parentContext);
+    final navigator = Navigator.of(parentContext);
+
+    final deleted = await showDialog<bool>(
+      context: parentContext,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (dialogContext) =>
+          _DeleteAccountDialog(auth: _auth, firestore: _firestore),
+    );
+
+    if (deleted == true && mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Your account was successfully deleted.',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: AppTheme.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          margin: const EdgeInsets.all(16),
+        ),
+      );
+      navigator.pushNamedAndRemoveUntil('/login', (route) => false);
+    }
+  }
+}
+
+class _EditNameDialog extends StatefulWidget {
+  final String initialName;
+
+  const _EditNameDialog({required this.initialName});
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+  String? _nameError;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+    _focusNode = FocusNode()..addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final newName = _controller.text.trim();
+    if (newName.isEmpty) {
+      setState(() => _nameError = 'Name cannot be empty');
+      return;
+    }
+    if (newName.length < 2 || newName.contains(RegExp(r'[0-9]'))) {
+      setState(() => _nameError = 'Min 2 letters, no numbers allowed');
+      return;
+    }
+    Navigator.pop(context, newName);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = _nameError != null;
+    final isFocused = _focusNode.hasFocus;
+
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.6),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.1),
+                  blurRadius: 32,
+                  offset: const Offset(0, 16),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Update Name',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 22,
+                    color: AppTheme.onSurface,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: hasError
+                          ? AppTheme.error.withValues(alpha: 0.75)
+                          : (isFocused
+                                ? AppTheme.primary
+                                : AppTheme.outlineVariant.withValues(
+                                    alpha: 0.35,
+                                  )),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      if (isFocused && !hasError)
+                        BoxShadow(
+                          color: AppTheme.primary.withValues(alpha: 0.12),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        )
+                      else
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.02),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                    ],
+                  ),
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: GoogleFonts.manrope(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Enter your name',
+                      hintStyle: GoogleFonts.manrope(
+                        color: AppTheme.onSurfaceVariant.withValues(alpha: 0.4),
+                        fontSize: 14,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasError) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AppTheme.error,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          _nameError!,
+                          style: GoogleFonts.manrope(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 28),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Material(
+                        color: AppTheme.surfaceContainerHigh.withValues(
+                          alpha: 0.5,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            height: 50,
+                            decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: AppTheme.outlineVariant.withValues(
@@ -1671,51 +1789,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () async {
-                            Navigator.pop(dialogContext);
-                            if (mounted) {
-                              setState(() {
-                                _isLoading = true;
-                              });
-                            }
-                            // Clear cached greeting before signing out
-                            HomeScreen.cachedName = "User";
-                            try {
-                              final prefs =
-                                  await SharedPreferences.getInstance();
-                              await prefs.remove('cached_user_name');
-                            } catch (e) {
-                              debugPrint("Failed to clear prefs: $e");
-                            }
-                            await _auth.signOut();
-                            if (mounted) {
-                              navigator.pushNamedAndRemoveUntil(
-                                '/login',
-                                (route) => false,
-                              );
-                            }
-                          },
-                          child: Container(
-                            height: 50,
-                            decoration: BoxDecoration(
-                              gradient: AppTheme.leafGradient,
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Container(
+                        height: 50,
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.leafGradient,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.primary.withValues(alpha: 0.2),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
                             ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: _submit,
                             child: Center(
                               child: Text(
-                                'Yes, Logout',
+                                'Save',
                                 style: GoogleFonts.manrope(
                                   fontWeight: FontWeight.bold,
                                   color: Colors.white,
@@ -1726,435 +1823,402 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  final FirebaseAuth auth;
+  final FirebaseFirestore firestore;
+
+  const _DeleteAccountDialog({required this.auth, required this.firestore});
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _passwordController = TextEditingController();
+  bool _isObscure = true;
+  String? _passwordError;
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_isSubmitting) return;
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() {
+        _passwordError = 'Password is required to confirm deletion';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _passwordError = null;
+    });
+
+    try {
+      final user = widget.auth.currentUser;
+      if (user == null || user.email == null) {
+        if (mounted) {
+          setState(() {
+            _passwordError = 'No active account found';
+            _isSubmitting = false;
+          });
+        }
+        return;
+      }
+
+      // 1. Reauthenticate first before touching any data
+      final credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: password,
+      );
+      await user.reauthenticateWithCredential(credential);
+
+      final uid = user.uid;
+
+      // 2. Clean up Firestore profile, feedback records, and Firebase Storage scans
+      try {
+        await widget.firestore.collection('users').doc(uid).delete();
+      } catch (e) {
+        debugPrint('Error deleting user profile doc: $e');
+      }
+
+      try {
+        final feedbackQuery = await widget.firestore
+            .collection('feedbacks')
+            .where('userId', isEqualTo: uid)
+            .get();
+        for (final doc in feedbackQuery.docs) {
+          await doc.reference.delete();
+        }
+      } catch (e) {
+        debugPrint('Error deleting user feedbacks: $e');
+      }
+
+      try {
+        final storageRef = FirebaseStorage.instance.ref().child('scans/$uid');
+        String? pageToken;
+        do {
+          final listResult = await storageRef.list(
+            ListOptions(maxResults: 100, pageToken: pageToken),
+          );
+          for (final item in listResult.items) {
+            await item.delete();
+          }
+          pageToken = listResult.nextPageToken;
+        } while (pageToken != null);
+      } catch (e) {
+        debugPrint('Error deleting user scans from storage: $e');
+      }
+
+      // 3. Clear local scan history (and owned local scan files) & gamification data
+      await HistoryService.clearHistory(uid: uid);
+      await GamificationService.clearUserGamificationData();
+
+      // 4. Delete Firebase Auth account
+      await user.delete();
+
+      // 5. Reset greeting cache
+      HomeScreen.cachedName = 'User';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('cached_user_name');
+
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Firebase Auth delete error: $e');
+      String errorMsg = 'Failed to delete account. Please try again.';
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        errorMsg = 'Incorrect password. Please try again.';
+      } else if (e.code == 'requires-recent-login') {
+        errorMsg =
+            'This action requires a recent login. Please sign out and log back in first.';
+      } else if (e.message != null) {
+        errorMsg = e.message!;
+      }
+      if (mounted) {
+        setState(() {
+          _passwordError = errorMsg;
+          _isSubmitting = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Account deletion failed: $e');
+      if (mounted) {
+        setState(() {
+          _passwordError = 'Account deletion failed. Please try again.';
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = _passwordError != null;
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.15),
+                    blurRadius: 32,
+                    offset: const Offset(0, 16),
                   ),
                 ],
               ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // Account Deletion Dialog with Password Verification
-  Future<void> _showDeleteAccountDialog(BuildContext parentContext) async {
-    final messenger = ScaffoldMessenger.of(parentContext);
-    final navigator = Navigator.of(parentContext);
-    final passwordController = TextEditingController();
-    bool isObscure = true;
-    String? passwordError;
-    bool isSubmitting = false;
-
-    await showDialog(
-      context: parentContext,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (builderContext, setDialogState) {
-            return BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: Dialog(
-                backgroundColor: Colors.transparent,
-                child: Container(
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      width: 1.5,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Delete Account',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: AppTheme.error,
+                        letterSpacing: -0.5,
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 32,
-                        offset: const Offset(0, 16),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Warning: This action is permanent and irreversible. Your profile, scan history, and progress will be completely deleted from this device and our servers.',
+                      style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.6,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Confirm Password',
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: AppTheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: hasError
+                              ? AppTheme.error.withValues(alpha: 0.75)
+                              : AppTheme.outlineVariant.withValues(alpha: 0.35),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: hasError
+                                ? AppTheme.error.withValues(alpha: 0.08)
+                                : Colors.black.withValues(alpha: 0.04),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: TextField(
+                        controller: _passwordController,
+                        obscureText: _isObscure,
+                        enabled: !_isSubmitting,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) {
+                          if (_passwordError != null) {
+                            setState(() => _passwordError = null);
+                          }
+                        },
+                        onSubmitted: (_) => _deleteAccount(),
+                        style: GoogleFonts.manrope(
+                          color: AppTheme.onSurface,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Enter your password',
+                          hintStyle: GoogleFonts.manrope(
+                            color: AppTheme.onSurfaceVariant.withValues(
+                              alpha: 0.40,
+                            ),
+                            fontSize: 14,
+                          ),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _isObscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              color: hasError
+                                  ? AppTheme.error
+                                  : AppTheme.onSurfaceVariant.withValues(
+                                      alpha: 0.45,
+                                    ),
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(() => _isObscure = !_isObscure);
+                            },
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (hasError) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: AppTheme.error,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              _passwordError!,
+                              style: GoogleFonts.manrope(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.error,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    const SizedBox(height: 28),
+                    Row(
                       children: [
-                        Text(
-                          'Delete Account',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 22,
-                            color: const Color(0xFFBA1A1A),
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Warning: This action is permanent and irreversible. Your profile, local search/scan history, and progress will be completely deleted from this device and our servers.',
-                          style: GoogleFonts.manrope(
-                            fontSize: 14,
-                            color: AppTheme.onSurfaceVariant,
-                            height: 1.6,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Password input field label
-                        Text(
-                          'Confirm Password',
-                          style: GoogleFonts.manrope(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                            color: AppTheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Password input field
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: passwordError != null
-                                  ? AppTheme.error.withValues(alpha: 0.6)
-                                  : AppTheme.outlineVariant.withValues(
-                                      alpha: 0.30,
-                                    ),
-                              width: 1.5,
+                        Expanded(
+                          child: Material(
+                            color: AppTheme.surfaceContainerHigh.withValues(
+                              alpha: 0.5,
                             ),
-                            boxShadow: [
-                              if (passwordError != null)
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _isSubmitting
+                                  ? null
+                                  : () => Navigator.pop(context, false),
+                              child: Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppTheme.outlineVariant.withValues(
+                                      alpha: 0.2,
+                                    ),
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'Cancel',
+                                    style: GoogleFonts.manrope(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.onSurfaceVariant,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            height: 50,
+                            decoration: BoxDecoration(
+                              color: AppTheme.error,
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
                                 BoxShadow(
-                                  color: AppTheme.error.withValues(alpha: 0.05),
-                                  blurRadius: 10,
-                                  spreadRadius: 1,
-                                  offset: const Offset(0, 2),
-                                )
-                              else
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.04),
+                                  color: AppTheme.error.withValues(alpha: 0.2),
                                   blurRadius: 12,
                                   offset: const Offset(0, 4),
                                 ),
-                            ],
-                          ),
-                          child: TextField(
-                            controller: passwordController,
-                            obscureText: isObscure,
-                            style: GoogleFonts.manrope(
-                              color: AppTheme.onSurface,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              ],
                             ),
-                            decoration: InputDecoration(
-                              hintText: 'Enter your password',
-                              hintStyle: GoogleFonts.manrope(
-                                color: AppTheme.onSurfaceVariant.withValues(
-                                  alpha: 0.40,
-                                ),
-                                fontSize: 14,
-                              ),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  isObscure
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: AppTheme.onSurfaceVariant.withValues(
-                                    alpha: 0.40,
-                                  ),
-                                  size: 20,
-                                ),
-                                onPressed: () {
-                                  setDialogState(() {
-                                    isObscure = !isObscure;
-                                  });
-                                },
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 16,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (passwordError != null) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                color: AppTheme.error,
-                                size: 14,
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  passwordError!,
-                                  style: GoogleFonts.manrope(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: isSubmitting
-                                    ? null
-                                    : () => Navigator.pop(dialogContext),
-                                child: Container(
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.surfaceContainerHigh
-                                        .withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: AppTheme.outlineVariant.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Cancel',
-                                      style: GoogleFonts.manrope(
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.onSurfaceVariant,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: isSubmitting
-                                    ? null
-                                    : () async {
-                                        final password =
-                                            passwordController.text;
-                                        if (password.isEmpty) {
-                                          setDialogState(() {
-                                            passwordError =
-                                                'Password is required to confirm deletion.';
-                                          });
-                                          return;
-                                        }
-
-                                        setDialogState(() {
-                                          isSubmitting = true;
-                                          passwordError = null;
-                                        });
-
-                                        try {
-                                          final user = _auth.currentUser;
-                                          if (user != null &&
-                                              user.email != null) {
-                                            // 1. Reauthenticate first
-                                            final credential =
-                                                EmailAuthProvider.credential(
-                                                  email: user.email!,
-                                                  password: password,
-                                                );
-                                            await user
-                                                .reauthenticateWithCredential(
-                                                  credential,
-                                                );
-
-                                            final uid = user.uid;
-
-                                            // 2. Delete user Firestore record
-                                            await _firestore
-                                                .collection('users')
-                                                .doc(uid)
-                                                .delete();
-
-                                            // Delete user feedback submissions in Firestore
-                                            try {
-                                              final feedbackQuery =
-                                                  await _firestore
-                                                      .collection('feedbacks')
-                                                      .where(
-                                                        'userId',
-                                                        isEqualTo: uid,
-                                                      )
-                                                      .get();
-                                              for (var doc
-                                                  in feedbackQuery.docs) {
-                                                await doc.reference.delete();
-                                              }
-                                            } catch (e) {
-                                              debugPrint(
-                                                "Error deleting user feedbacks: $e",
-                                              );
-                                            }
-
-                                            // Delete user scanned photos in Firebase Storage
-                                            try {
-                                              final storageRef = FirebaseStorage
-                                                  .instance
-                                                  .ref()
-                                                  .child('scans/$uid');
-                                              final listResult =
-                                                  await storageRef.listAll();
-                                              for (var item
-                                                  in listResult.items) {
-                                                await item.delete();
-                                              }
-                                            } catch (e) {
-                                              debugPrint(
-                                                "Error deleting user scans from storage: $e",
-                                              );
-                                            }
-
-                                            // 3. Clear local scan history & RA 9003 count
-                                            await HistoryService.clearHistory();
-                                            await GamificationService.clearRa9003ViewCount();
-
-                                            // 4. Delete active Firebase auth user
-                                            await user.delete();
-
-                                            // 5. Reset Greeting & Clear Shared Preferences Cache
-                                            HomeScreen.cachedName = "User";
-                                            final prefs =
-                                                await SharedPreferences.getInstance();
-                                            await prefs.remove(
-                                              'cached_user_name',
-                                            );
-
-                                            // Close dialog
-                                            if (dialogContext.mounted) {
-                                              Navigator.pop(dialogContext);
-                                            }
-
-                                            if (mounted) {
-                                              messenger.showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    'Your account was successfully deleted.',
-                                                    style: GoogleFonts.manrope(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                  backgroundColor: const Color(
-                                                    0xFFBA1A1A,
-                                                  ),
-                                                  behavior:
-                                                      SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          14,
-                                                        ),
-                                                  ),
-                                                  margin: const EdgeInsets.all(
-                                                    16,
-                                                  ),
-                                                ),
-                                              );
-                                              navigator.pushNamedAndRemoveUntil(
-                                                '/login',
-                                                (route) => false,
-                                              );
-                                            }
-                                          }
-                                        } on FirebaseAuthException catch (e) {
-                                          debugPrint(
-                                            "Firebase Auth delete error: $e",
-                                          );
-                                          String errorMsg =
-                                              'Failed to delete account. Please try again.';
-                                          if (e.code == 'wrong-password' ||
-                                              e.code == 'invalid-credential') {
-                                            errorMsg =
-                                                'Incorrect password. Please try again.';
-                                          } else if (e.code ==
-                                              'requires-recent-login') {
-                                            errorMsg =
-                                                'This action requires a recent authentication. Please sign out and sign in again to verify your identity.';
-                                          } else if (e.message != null) {
-                                            errorMsg = e.message!;
-                                          }
-                                          setDialogState(() {
-                                            passwordError = errorMsg;
-                                            isSubmitting = false;
-                                          });
-                                        } catch (e) {
-                                          debugPrint(
-                                            "Account deletion failed: $e",
-                                          );
-                                          setDialogState(() {
-                                            passwordError =
-                                                'Account deletion failed. Please try again.';
-                                            isSubmitting = false;
-                                          });
-                                        }
-                                      },
-                                child: Container(
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFBA1A1A),
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(
-                                          0xFFBA1A1A,
-                                        ).withValues(alpha: 0.2),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Center(
-                                    child: isSubmitting
-                                        ? const SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.5,
-                                              color: Colors.white,
-                                            ),
-                                          )
-                                        : Text(
-                                            'Delete',
-                                            style: GoogleFonts.manrope(
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                              fontSize: 14,
-                                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: _isSubmitting ? null : _deleteAccount,
+                                child: Center(
+                                  child: _isSubmitting
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            color: Colors.white,
                                           ),
-                                  ),
+                                        )
+                                      : Text(
+                                          'Delete',
+                                          style: GoogleFonts.manrope(
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               ),
-            );
-          },
-        );
-      },
+            ),
+          ),
+        ),
+      ),
     );
-    passwordController.dispose();
   }
 }

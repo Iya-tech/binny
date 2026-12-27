@@ -72,81 +72,96 @@ class BinnyBottomNav extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _buildNavItem(
-                      context,
-                      icon: Icons.home_rounded,
-                      label: 'Home',
-                      isActive: activeIndex == 0,
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        if (onTap != null) {
-                          onTap!(0);
-                        } else if (activeIndex != 0) {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/home',
-                            (route) => false,
-                          );
-                        }
-                      },
-                    ),
-                    _buildNavItem(
-                      context,
-                      icon: Icons.document_scanner_rounded,
-                      label: 'Scan',
-                      isActive: activeIndex == 1,
-                      onTap: () async {
-                        HapticFeedback.lightImpact();
-                        if (onTap != null) {
-                          onTap!(1);
-                        } else if (activeIndex != 1) {
-                          await Navigator.pushNamed(context, '/scanner');
-                          if (onReturn != null) {
-                            onReturn!();
-                          }
-                        }
-                      },
-                    ),
-                    _buildNavItem(
-                      context,
-                      icon: Icons.history_rounded,
-                      label: 'History',
-                      isActive: activeIndex == 2,
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        if (onTap != null) {
-                          onTap!(2);
-                        } else if (activeIndex != 2) {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/history',
-                            (route) => false,
-                          );
-                        }
-                      },
-                    ),
-                    _buildNavItem(
-                      context,
-                      icon: Icons.lightbulb_rounded,
-                      label: 'Guide',
-                      isActive: activeIndex == 3,
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        if (onTap != null) {
-                          onTap!(3);
-                        } else if (activeIndex != 3) {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/guide',
-                            (route) => false,
-                          );
-                        }
-                      },
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: constraints.maxWidth,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _buildNavItem(
+                              context,
+                              icon: Icons.home_rounded,
+                              label: 'Home',
+                              isActive: activeIndex == 0,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                if (onTap != null) {
+                                  onTap!(0);
+                                } else if (activeIndex != 0) {
+                                  Navigator.pushNamedAndRemoveUntil(
+                                    context,
+                                    '/home',
+                                    (route) => false,
+                                  );
+                                }
+                              },
+                            ),
+                            _buildNavItem(
+                              context,
+                              icon: Icons.document_scanner_rounded,
+                              label: 'Scan',
+                              isActive: activeIndex == 1,
+                              onTap: () async {
+                                HapticFeedback.lightImpact();
+                                if (onTap != null) {
+                                  onTap!(1);
+                                } else if (activeIndex != 1) {
+                                  await Navigator.pushNamed(
+                                    context,
+                                    '/scanner',
+                                  );
+                                  if (onReturn != null) {
+                                    onReturn!();
+                                  }
+                                }
+                              },
+                            ),
+                            _buildNavItem(
+                              context,
+                              icon: Icons.history_rounded,
+                              label: 'History',
+                              isActive: activeIndex == 2,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                if (onTap != null) {
+                                  onTap!(2);
+                                } else if (activeIndex != 2) {
+                                  Navigator.pushNamedAndRemoveUntil(
+                                    context,
+                                    '/history',
+                                    (route) => false,
+                                  );
+                                }
+                              },
+                            ),
+                            _buildNavItem(
+                              context,
+                              icon: Icons.lightbulb_rounded,
+                              label: 'Guide',
+                              isActive: activeIndex == 3,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                if (onTap != null) {
+                                  onTap!(3);
+                                } else if (activeIndex != 3) {
+                                  Navigator.pushNamedAndRemoveUntil(
+                                    context,
+                                    '/guide',
+                                    (route) => false,
+                                  );
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -169,54 +184,48 @@ class BinnyBottomNav extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOutCubic,
-        padding: EdgeInsets.symmetric(
-          horizontal: isActive ? 20 : 14,
-          vertical: 10,
-        ),
-        decoration: BoxDecoration(
-          gradient: isActive
-              ? const LinearGradient(
-                  colors: [Color(0xFF0D631B), Color(0xFF2E7D32)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.30),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isActive ? Colors.white : const Color(0xFF7A8C76),
-              size: 22,
-            ),
-            if (isActive) ...[
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: GoogleFonts.manrope(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: 0.1,
-                ),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeInOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: isActive ? 16 : 12,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            gradient: isActive ? AppTheme.leafGradient : null,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: AppTheme.primary.withValues(alpha: 0.30),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                color: isActive ? Colors.white : const Color(0xFF5D6E59),
+                size: 21,
               ),
+              if (isActive) ...[
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: GoogleFonts.manrope(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }

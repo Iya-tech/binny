@@ -54,10 +54,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.initState();
     _passwordController.addListener(_validatePasswordRules);
 
-    _nameFocus.addListener(() => setState(() {}));
-    _emailFocus.addListener(() => setState(() {}));
-    _passwordFocus.addListener(() => setState(() {}));
-    _confirmPasswordFocus.addListener(() => setState(() {}));
+    _nameFocus.addListener(_onFocusChanged);
+    _emailFocus.addListener(_onFocusChanged);
+    _passwordFocus.addListener(_onFocusChanged);
+    _confirmPasswordFocus.addListener(_onFocusChanged);
 
     _termsRecognizer = TapGestureRecognizer()
       ..onTap = () {
@@ -71,9 +71,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       };
   }
 
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _passwordController.removeListener(_validatePasswordRules);
+    _nameFocus.removeListener(_onFocusChanged);
+    _emailFocus.removeListener(_onFocusChanged);
+    _passwordFocus.removeListener(_onFocusChanged);
+    _confirmPasswordFocus.removeListener(_onFocusChanged);
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -219,14 +227,23 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           );
       await userCredential.user?.updateDisplayName(name);
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userCredential.user!.uid)
-          .set({
-            'name': name,
-            'email': _emailController.text.trim(),
-            'createdAt': FieldValue.serverTimestamp(),
-          });
+      // Save profile doc in its own try/catch so a transient Firestore hiccup
+      // never strands a newly-created Firebase Auth user on Registration.
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userCredential.user!.uid)
+            .set({
+              'name': name,
+              'email': _emailController.text.trim(),
+              'createdAt': FieldValue.serverTimestamp(),
+            })
+            .timeout(const Duration(seconds: 8));
+      } catch (firestoreErr) {
+        debugPrint(
+          'Profile Firestore write deferred (displayName already synced): $firestoreErr',
+        );
+      }
 
       try {
         final firstName = name.trim().split(' ').first;

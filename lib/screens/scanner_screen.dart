@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -37,7 +38,8 @@ Future<Uint8List> _processAndCompressImage(ImageProcessParams params) async {
   final img.Image? originalImage = img.decodeImage(params.bytes);
   if (originalImage == null) return params.bytes;
 
-  img.Image processed = originalImage;
+  // Bake EXIF orientation first so portrait camera photos are never rotated 90°
+  img.Image processed = img.bakeOrientation(originalImage);
 
   // 1. Crop 75% center-square for camera captures matching the viewfinder
   if (params.shouldCrop) {
@@ -70,7 +72,7 @@ Future<Uint8List> _processAndCompressImage(ImageProcessParams params) async {
 }
 
 class _ScannerScreenState extends State<ScannerScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final ImagePicker _picker = ImagePicker();
   // Permission states
   bool _hasPermission = false;
@@ -79,11 +81,14 @@ class _ScannerScreenState extends State<ScannerScreen>
   // Camera state
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
+  bool _isSwitchingCamera = false;
+  bool _isCapturing = false;
 
   // Animation state for the scanning line
   late AnimationController _animationController;
 
   bool _isAnalyzing = false;
+  int _activeScanToken = 0;
   int _cameraIndex = 0;
   FlashMode _flashMode = FlashMode.auto;
   XFile? _lastCapturedPhoto;
@@ -93,12 +98,56 @@ class _ScannerScreenState extends State<ScannerScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Initialize continuous scanning animation
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
     _checkPermission();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (kIsWeb) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      final controller = _cameraController;
+      if (controller != null) {
+        if (mounted) {
+          setState(() => _cameraController = null);
+        } else {
+          _cameraController = null;
+        }
+        controller.dispose();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_hasPermission) {
+        // Re-check permission when returning from OS App Settings
+        _checkPermission();
+      } else if (_cameraController == null &&
+          !_cameraInitializationFailed &&
+          !_isSwitchingCamera) {
+        _initializeCamera();
+      }
+    }
+  }
+
+  void _handleExit() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/home');
+    }
+  }
+
+  void _cancelAnalysis() {
+    _activeScanToken++;
+    if (mounted) {
+      setState(() {
+        _isAnalyzing = false;
+      });
+    }
   }
 
   Future<void> _checkPermission() async {
@@ -117,6 +166,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (status.isGranted) {
       setState(() {
         _hasPermission = true;
+        _permissionDenied = false;
       });
       _initializeCamera();
     } else if (status.isPermanentlyDenied) {
@@ -131,16 +181,30 @@ class _ScannerScreenState extends State<ScannerScreen>
       _cameras = await availableCameras();
       if (!mounted) return;
       if (_cameras != null && _cameras!.isNotEmpty) {
-        _cameraController = CameraController(
-          _cameras![_cameraIndex],
+        final safeIndex = _cameraIndex % _cameras!.length;
+        final controller = CameraController(
+          _cameras![safeIndex],
           ResolutionPreset.high,
           enableAudio: false,
         );
-        await _cameraController!.initialize();
-        if (!mounted) return;
-        await _cameraController!.setFlashMode(_flashMode);
-        if (!mounted) return;
+        await controller.initialize();
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
+        // Flash mode is unsupported on front cameras and most webcams:
+        // isolate in its own try/catch so initialization never fails.
+        try {
+          await controller.setFlashMode(_flashMode);
+        } catch (flashError) {
+          debugPrint('Flash mode unsupported on this camera: $flashError');
+        }
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
         setState(() {
+          _cameraController = controller;
           _cameraInitializationFailed = false;
         });
       } else {
@@ -156,20 +220,20 @@ class _ScannerScreenState extends State<ScannerScreen>
         _cameraInitializationFailed = true;
       });
     }
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _activeScanToken++;
     _animationController.dispose();
     _cameraController?.dispose();
     super.dispose();
   }
 
   Future<void> _toggleFlash() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) {
       return;
     }
 
@@ -183,7 +247,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     }
 
     try {
-      await _cameraController!.setFlashMode(nextMode);
+      await controller.setFlashMode(nextMode);
       if (mounted) setState(() => _flashMode = nextMode);
     } catch (e) {
       debugPrint('Flash error: $e');
@@ -191,21 +255,30 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Future<void> _toggleCamera() async {
-    if (_cameras == null || _cameras!.length < 2) return;
-
-    _cameraIndex = (_cameraIndex + 1) % _cameras!.length;
-    await _cameraController?.dispose();
-    await _initializeCamera();
+    if (_isSwitchingCamera || _cameras == null || _cameras!.length < 2) return;
+    _isSwitchingCamera = true;
+    try {
+      _cameraIndex = (_cameraIndex + 1) % _cameras!.length;
+      final oldController = _cameraController;
+      if (mounted) {
+        setState(() => _cameraController = null);
+      } else {
+        _cameraController = null;
+      }
+      await oldController?.dispose();
+      await _initializeCamera();
+    } finally {
+      _isSwitchingCamera = false;
+    }
   }
 
-  Future<void> _pickFromGallery() async {
+  Future<bool> _pickFromGallery() async {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-      if (image == null) return;
+      if (image == null) return false;
 
-      if (!mounted) return;
+      if (!mounted) return false;
 
-      // Navigate to the preview screen based on the provided design
       final XFile? confirmedImage = await Navigator.push<XFile>(
         context,
         MaterialPageRoute(
@@ -214,11 +287,20 @@ class _ScannerScreenState extends State<ScannerScreen>
       );
 
       if (confirmedImage != null && mounted) {
+        if (!_hasPermission) {
+          setState(() {
+            _hasPermission = true;
+            _cameraInitializationFailed = true;
+          });
+        }
         await _startAnalysis(confirmedImage);
+        return true;
       }
+      return false;
     } catch (e) {
       debugPrint('Gallery pick error: $e');
       if (mounted) setState(() => _isAnalyzing = false);
+      return false;
     }
   }
 
@@ -280,7 +362,10 @@ class _ScannerScreenState extends State<ScannerScreen>
       return;
     }
 
-    // 3. Begin Analysis UI
+    if (!mounted) return;
+
+    // 3. Begin Analysis UI with cancellation token
+    final int scanToken = ++_activeScanToken;
     setState(() {
       _isAnalyzing = true;
       _lastCapturedPhoto = photo;
@@ -288,36 +373,35 @@ class _ScannerScreenState extends State<ScannerScreen>
 
     // Step 2: AI classification
     try {
-      // Read bytes via XFile — works for camera captures, gallery picks,
-      // and Android content URIs without any path manipulation.
       Uint8List imageBytes = await photo.readAsBytes();
-      // Cache bytes BEFORE any async gap so the overlay can render safely
+      if (scanToken != _activeScanToken) return;
       if (mounted) setState(() => _lastCapturedBytes = imageBytes);
 
-      // Process, crop (if camera capture), and compress the image bytes in background
+      // Process, bake orientation, crop (if camera capture), and compress on background isolate
       imageBytes = await compute(
         _processAndCompressImage,
         ImageProcessParams(bytes: imageBytes, shouldCrop: isCameraCapture),
       );
-      final finalResult = await GeminiService.classifyWaste(imageBytes);
+      if (scanToken != _activeScanToken) return;
 
-      // 1. ALWAYS Save to local history immediately if classification succeeded,
-      // even if the user navigated away (closed the scanner) while waiting.
+      final finalResult = await GeminiService.classifyWaste(imageBytes);
+      if (scanToken != _activeScanToken) return;
+
       if (finalResult != null) {
+        final String? scanUid = FirebaseAuth.instance.currentUser?.uid;
         String localSafePath = photo.path;
 
         if (!kIsWeb) {
           try {
-            // Copy image to permanent local storage so it doesn't get wiped from cache
+            // Save the compressed & EXIF-baked bytes directly instead of copying raw multi-MB photo
             final appDir = await getApplicationDocumentsDirectory();
             final String fileName =
                 'binny_scan_${DateTime.now().millisecondsSinceEpoch}.jpg';
-            final File permanentImage = await File(
-              photo.path,
-            ).copy('${appDir.path}/$fileName');
+            final File permanentImage = File('${appDir.path}/$fileName');
+            await permanentImage.writeAsBytes(imageBytes, flush: true);
             localSafePath = permanentImage.path;
           } catch (e) {
-            debugPrint('Failed to save image permanently: $e');
+            debugPrint('Failed to save compressed scan permanently: $e');
           }
         }
 
@@ -332,14 +416,13 @@ class _ScannerScreenState extends State<ScannerScreen>
           secondaryTips: finalResult.secondaryTips,
         );
 
-        await HistoryService.addHistoryItem(newHistoryItem);
+        await HistoryService.addHistoryItem(newHistoryItem, uid: scanUid);
 
-        // 2. Background upload to Firebase Storage (Fire-and-forget)
+        // Background upload to Firebase Storage (on both Mobile & Web so Web thumbnails persist)
         try {
-          final user = FirebaseAuth.instance.currentUser;
-          if (user != null && !kIsWeb) {
+          if (scanUid != null && scanUid.isNotEmpty) {
             final storageRef = FirebaseStorage.instance.ref().child(
-              'scans/${user.uid}/${DateTime.now().millisecondsSinceEpoch}.jpg',
+              'scans/$scanUid/${newHistoryItem.id}.jpg',
             );
             storageRef
                 .putData(
@@ -355,12 +438,17 @@ class _ScannerScreenState extends State<ScannerScreen>
                       name: newHistoryItem.name,
                       category: newHistoryItem.category,
                       description: newHistoryItem.description,
-                      imagePath: downloadUrl, // Update with permanent cloud URL
+                      imagePath: downloadUrl,
                       timestamp: newHistoryItem.timestamp,
                       preparationSteps: newHistoryItem.preparationSteps,
                       secondaryTips: newHistoryItem.secondaryTips,
                     );
-                    await HistoryService.updateHistoryItem(updatedItem);
+                    // Bind update strictly to the original owner UID and clean up local duplicate
+                    await HistoryService.updateHistoryItem(
+                      updatedItem,
+                      uid: scanUid,
+                      deletePreviousLocalFile: true,
+                    );
                   } catch (e) {
                     debugPrint('Failed to get download URL: $e');
                   }
@@ -374,8 +462,7 @@ class _ScannerScreenState extends State<ScannerScreen>
           debugPrint('Failed to start Firebase Storage upload: $uploadError');
         }
 
-        // 3. Only navigate to the result screen if the user is still on the scanner screen.
-        if (mounted) {
+        if (mounted && scanToken == _activeScanToken) {
           setState(() {
             _isAnalyzing = false;
           });
@@ -393,6 +480,7 @@ class _ScannerScreenState extends State<ScannerScreen>
         }
       }
     } catch (e) {
+      if (scanToken != _activeScanToken) return;
       if (mounted) {
         setState(() => _isAnalyzing = false);
         final String errStr = e.toString();
@@ -411,12 +499,15 @@ class _ScannerScreenState extends State<ScannerScreen>
         } else {
           debugPrint('Classification error: $e');
 
-          // Live Intelligent Diagnostics Engine
           String friendlyMessage =
               'Unable to classify image. Please ensure the waste item is clearly visible and try again.';
           IconData errorIcon = Icons.error_outline_rounded;
 
-          if (errStr.contains("Missing Gemini API Key")) {
+          if (e is TimeoutException || errStr.contains("TimeoutException")) {
+            friendlyMessage =
+                'Analysis timed out. Please check your internet connection and try again.';
+            errorIcon = Icons.timer_off_rounded;
+          } else if (errStr.contains("Missing Gemini API Key")) {
             friendlyMessage =
                 'API Key is missing or unconfigured. Please add GEMINI_API_KEY to your .env file.';
             errorIcon = Icons.vpn_key_off_rounded;
@@ -507,15 +598,15 @@ class _ScannerScreenState extends State<ScannerScreen>
               _cameraController!.value.isInitialized)
             _buildViewfinder(),
 
-          // Pre-scan tip
+          // Pre-scan tip (notch-safe & wraps cleanly on small screens)
           if (!_isAnalyzing &&
               !_cameraInitializationFailed &&
               _cameraController != null &&
               _cameraController!.value.isInitialized)
             Positioned(
-              top: 120,
-              left: 0,
-              right: 0,
+              top: MediaQuery.of(context).padding.top + 84,
+              left: 20,
+              right: 20,
               child: Center(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -523,15 +614,16 @@ class _ScannerScreenState extends State<ScannerScreen>
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: Colors.black.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     'Center item in frame. Avoid messy backgrounds.',
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.manrope(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                      fontSize: 13,
                     ),
                   ),
                 ),
@@ -558,8 +650,9 @@ class _ScannerScreenState extends State<ScannerScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _handleExit,
         ),
       ),
       body: SafeArea(
@@ -764,41 +857,43 @@ class _ScannerScreenState extends State<ScannerScreen>
                   ],
 
                   // Always allow scanning from the gallery even without camera permission
-                  GestureDetector(
-                    onTap: () async {
-                      setState(() => _hasPermission = true);
-                      _cameraInitializationFailed = true;
-                      await _pickFromGallery();
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AppTheme.primary.withValues(alpha: 0.30),
-                          width: 1.5,
+                  Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    child: InkWell(
+                      onTap: () async {
+                        await _pickFromGallery();
+                      },
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppTheme.primary.withValues(alpha: 0.30),
+                            width: 1.5,
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.photo_library_rounded,
-                            color: AppTheme.primary,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Upload from Gallery Instead',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 15,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.photo_library_rounded,
                               color: AppTheme.primary,
-                              fontWeight: FontWeight.w800,
+                              size: 20,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Text(
+                              'Upload from Gallery Instead',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15,
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -960,6 +1055,8 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (previewSize == null) {
       return Center(child: CameraPreview(_cameraController!));
     }
+    final bool isPortraitMobile =
+        !kIsWeb && MediaQuery.of(context).orientation == Orientation.portrait;
     return ClipRect(
       child: SizedBox(
         width: double.infinity,
@@ -967,8 +1064,8 @@ class _ScannerScreenState extends State<ScannerScreen>
         child: FittedBox(
           fit: BoxFit.cover,
           child: SizedBox(
-            width: previewSize.height,
-            height: previewSize.width,
+            width: isPortraitMobile ? previewSize.height : previewSize.width,
+            height: isPortraitMobile ? previewSize.width : previewSize.height,
             child: CameraPreview(_cameraController!),
           ),
         ),
@@ -1029,21 +1126,33 @@ class _ScannerScreenState extends State<ScannerScreen>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: Colors.white,
+            Tooltip(
+              message: 'Back',
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.14),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _handleExit,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  ),
                 ),
               ),
             ),
-            GestureDetector(onTap: _toggleFlash, child: _buildFlashBadge()),
+            Tooltip(
+              message: 'Toggle flash',
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _toggleFlash,
+                  child: _buildFlashBadge(),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -1228,7 +1337,26 @@ class _ScannerScreenState extends State<ScannerScreen>
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: _buildAnalysisBentoCard(),
                     ),
-                    const SizedBox(height: 40), // Bottom padding
+                    const SizedBox(height: 24),
+                    TextButton.icon(
+                      onPressed: _cancelAnalysis,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: Text(
+                        'Cancel Analysis',
+                        style: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.onSurfaceVariant,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32), // Bottom padding
                     ],
                   ),
                 ),
@@ -1450,93 +1578,117 @@ class _ScannerScreenState extends State<ScannerScreen>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _buildSideControl(Icons.photo_library, onTap: _pickFromGallery),
+            _buildSideControl(
+              Icons.photo_library_rounded,
+              tooltip: 'Upload from gallery',
+              onTap: _pickFromGallery,
+            ),
             _buildScannerShutter(),
-            _buildSideControl(Icons.cached, onTap: _toggleCamera),
+            _buildSideControl(
+              Icons.flip_camera_android_rounded,
+              tooltip: 'Switch camera',
+              onTap: _toggleCamera,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSideControl(IconData icon, {VoidCallback? onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          shape: BoxShape.circle,
+  Widget _buildSideControl(
+    IconData icon, {
+    required String tooltip,
+    VoidCallback? onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.14),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 56,
+            height: 56,
+            child: Icon(icon, color: Colors.white),
+          ),
         ),
-        child: Icon(icon, color: Colors.white),
       ),
     );
   }
 
   Widget _buildScannerShutter() {
-    return GestureDetector(
-      onTap: () async {
-        if (_isAnalyzing) return;
+    return Tooltip(
+      message: 'Capture photo',
+      child: GestureDetector(
+        onTap: () async {
+          if (_isAnalyzing || _isCapturing) return;
 
-        if (_cameraController == null ||
-            !_cameraController!.value.isInitialized) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(
-                children: [
-                  const Icon(Icons.error_outline_rounded, color: Colors.white),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Camera is not available. Please pick an image from your photo library instead.',
-                      style: GoogleFonts.manrope(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
+          if (_cameraController == null ||
+              !_cameraController!.value.isInitialized) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: Colors.white),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Camera is not available. Please pick an image from your photo library instead.',
+                        style: GoogleFonts.manrope(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                backgroundColor: AppTheme.error,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                margin: const EdgeInsets.only(bottom: 24, left: 16, right: 16),
               ),
-              backgroundColor: AppTheme.error,
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              margin: const EdgeInsets.only(bottom: 24, left: 16, right: 16),
-            ),
-          );
-          return;
-        }
-
-        try {
-          final XFile photo = await _cameraController!.takePicture();
-          await _startAnalysis(photo, isCameraCapture: true);
-        } catch (e) {
-          debugPrint('Capture error: $e');
-          if (mounted) {
-            setState(() {
-              _isAnalyzing = false;
-            });
+            );
+            return;
           }
-        }
-      },
-      child: Container(
-        width: 80,
-        height: 80,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 4),
-        ),
-        child: Center(
-          child: Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: _isAnalyzing ? Colors.grey : Colors.white,
-              shape: BoxShape.circle,
+
+          _isCapturing = true;
+          try {
+            final XFile photo = await _cameraController!.takePicture();
+            await _startAnalysis(photo, isCameraCapture: true);
+          } catch (e) {
+            debugPrint('Capture error: $e');
+            if (mounted) {
+              setState(() {
+                _isAnalyzing = false;
+              });
+            }
+          } finally {
+            _isCapturing = false;
+          }
+        },
+        child: Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 4),
+          ),
+          child: Center(
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: (_isAnalyzing || _isCapturing)
+                    ? Colors.grey
+                    : Colors.white,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),

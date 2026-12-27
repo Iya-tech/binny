@@ -14,13 +14,11 @@ class ImageUtils {
       final File file = File(imagePath);
       final bytes = file.readAsBytesSync();
 
-      // Decode image
       img.Image? decodedImage = img.decodeImage(bytes);
       if (decodedImage == null) {
-        return true; // Assume blurry/invalid if it can't decode
+        return true;
       }
 
-      // Resize to speed up calculation. Blurriness is macro-level enough.
       if (decodedImage.width > 500 || decodedImage.height > 500) {
         final bool isWidthLarger = decodedImage.width > decodedImage.height;
         decodedImage = img.copyResize(
@@ -30,17 +28,12 @@ class ImageUtils {
         );
       }
 
-      // Convert to grayscale
       final grayscaleImage = img.grayscale(decodedImage);
 
-      // Apply 3x3 Laplacian filter
-      //  0  1  0
-      //  1 -4  1
-      //  0  1  0
       final width = grayscaleImage.width;
       final height = grayscaleImage.height;
 
-      List<int> laplacianValues = [];
+      final List<int> laplacianValues = [];
       double sum = 0;
 
       for (int y = 1; y < height - 1; y++) {
@@ -68,13 +61,36 @@ class ImageUtils {
       }
       variance /= laplacianValues.length;
 
-      // Threshold set to 100 to ensure accurate blurriness detection.
-      // Images with variance < 100 will be flagged as blurry.
       return variance < 100;
     } catch (e) {
-      debugPrint("Blur calculation error: $e");
-      return false; // On error, don't block user
+      debugPrint('Blur calculation error: $e');
+      return false;
     }
+  }
+
+  /// Cleans up previous temporary watermark files so temp storage never grows unbounded.
+  static void _cleanupOldTempWatermarks() {
+    try {
+      final tempDir = Directory.systemTemp;
+      for (final entity in tempDir.listSync()) {
+        if (entity is File && entity.path.contains('binny_share_')) {
+          try {
+            entity.deleteSync();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Transliterates common non-ASCII glyphs and truncates to fit BitmapFont width.
+  static String _sanitizeForBitmapFont(String input, int maxChars) {
+    final cleaned = input
+        .replaceAll('ñ', 'n')
+        .replaceAll('Ñ', 'N')
+        .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
+        .trim();
+    if (cleaned.length <= maxChars) return cleaned;
+    return '${cleaned.substring(0, max(1, maxChars - 3))}...';
   }
 
   static Future<String?> addBinnyWatermark({
@@ -87,14 +103,13 @@ class ImageUtils {
       final File file = File(originalPath);
       if (!file.existsSync()) return null;
 
-      // Run CPU-heavy image compositing on a background isolate to keep the UI smooth.
       return await compute(_applyWatermark, {
         'path': originalPath,
         'itemName': itemName,
         'category': category,
       });
     } catch (e) {
-      debugPrint("Error adding watermark: $e");
+      debugPrint('Error adding watermark: $e');
       return null;
     }
   }
@@ -109,24 +124,21 @@ class ImageUtils {
       if (!file.existsSync()) return null;
       final bytes = file.readAsBytesSync();
 
-      // Decode image
-      final img.Image? originalImage = img.decodeImage(bytes);
-      if (originalImage == null) return null;
+      final img.Image? decoded = img.decodeImage(bytes);
+      if (decoded == null) return null;
+
+      // Bake EXIF orientation so portrait photos are never rotated 90 degrees
+      final img.Image originalImage = img.bakeOrientation(decoded);
 
       final width = originalImage.width;
       final height = originalImage.height;
 
-      // Define banner height (14% of image height, clamped between 80px and 240px)
       final int bannerHeight = (height * 0.14).toInt().clamp(80, 240);
       final int mainHeight = height + bannerHeight;
 
-      // Create a new canvas to append the banner at the bottom
       final img.Image finalCanvas = img.Image(width: width, height: mainHeight);
-
-      // Copy original image into top part
       img.compositeImage(finalCanvas, originalImage, dstX: 0, dstY: 0);
 
-      // Solid dark green background (Color 0xFF0D631B)
       final bannerColor = img.ColorRgb8(13, 99, 27);
       img.fillRect(
         finalCanvas,
@@ -137,7 +149,6 @@ class ImageUtils {
         color: bannerColor,
       );
 
-      // Light green separator line (Color 0xFFACF4A4)
       final lineColor = img.ColorRgb8(172, 244, 164);
       img.drawLine(
         finalCanvas,
@@ -151,41 +162,54 @@ class ImageUtils {
 
       img.BitmapFont fontTitle = img.arial48;
       img.BitmapFont fontSub = img.arial24;
-      if (width < 600) {
+      int charWidthTitle = 26;
+      int charWidthSub = 14;
+      if (width < 700) {
         fontTitle = img.arial24;
         fontSub = img.arial14;
+        charWidthTitle = 14;
+        charWidthSub = 8;
       }
 
       final int padX = (width * 0.05).toInt().clamp(16, 64);
+      final int availableWidth = max(120, width - (padX * 2));
       final int padYTop = height + (bannerHeight * 0.20).toInt();
       final int padYBottom = height + (bannerHeight * 0.58).toInt();
 
-      // Draw "BINNY VISION | CATEGORY"
+      final String titleText = _sanitizeForBitmapFont(
+        'BINNY VISION | ${category.toUpperCase()}',
+        availableWidth ~/ charWidthTitle,
+      );
+      final String subText = _sanitizeForBitmapFont(
+        '$itemName - Sorted responsibly with #BinnyApp',
+        availableWidth ~/ charWidthSub,
+      );
+
       img.drawString(
         finalCanvas,
-        'BINNY VISION | ${category.toUpperCase()}',
+        titleText,
         font: fontTitle,
         x: padX,
         y: padYTop,
         color: lineColor,
       );
 
-      // Draw Subtitle: "$itemName - Sorted responsibly with #BinnyApp"
       img.drawString(
         finalCanvas,
-        '$itemName - Sorted responsibly with #BinnyApp',
+        subText,
         font: fontSub,
         x: padX,
         y: padYBottom,
         color: img.ColorRgb8(240, 240, 240),
       );
 
-      // Encode and write to temporary file
+      _cleanupOldTempWatermarks();
+
       final tempDir = Directory.systemTemp;
       final String watermarkedPath =
           '${tempDir.path}/binny_share_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final File watermarkedFile = File(watermarkedPath);
-      watermarkedFile.writeAsBytesSync(img.encodeJpg(finalCanvas));
+      watermarkedFile.writeAsBytesSync(img.encodeJpg(finalCanvas, quality: 90));
 
       return watermarkedPath;
     } catch (e) {

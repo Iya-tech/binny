@@ -29,12 +29,18 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _emailFocus.addListener(() => setState(() {}));
-    _passwordFocus.addListener(() => setState(() {}));
+    _emailFocus.addListener(_onFocusChanged);
+    _passwordFocus.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _emailFocus.removeListener(_onFocusChanged);
+    _passwordFocus.removeListener(_onFocusChanged);
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocus.dispose();
@@ -104,11 +110,12 @@ class _LoginScreenState extends State<LoginScreen> {
           final doc = await FirebaseFirestore.instance
               .collection('users')
               .doc(user.uid)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 6));
           if (doc.exists && doc.data() != null) {
-            final fullName = doc.data()!['name'] as String? ?? "User";
-            final firstName = fullName.trim().split(' ').first;
-            HomeScreen.cachedName = firstName.isNotEmpty ? firstName : "User";
+            final fullName = doc.data()!['name']?.toString().trim() ?? 'User';
+            final firstName = fullName.split(' ').first;
+            HomeScreen.cachedName = firstName.isNotEmpty ? firstName : 'User';
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString('cached_user_name', HomeScreen.cachedName);
           }

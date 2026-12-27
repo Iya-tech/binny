@@ -167,6 +167,9 @@ class SuccessScreen extends StatelessWidget {
   }
 
   Widget _buildSuccessMessage(String displayEmail) {
+    final targetEmail = displayEmail.trim().isEmpty
+        ? 'your email address'
+        : displayEmail.trim();
     return RichText(
       textAlign: TextAlign.center,
       text: TextSpan(
@@ -179,7 +182,7 @@ class SuccessScreen extends StatelessWidget {
         children: [
           const TextSpan(text: "We've dispatched a secure recovery link to "),
           TextSpan(
-            text: displayEmail,
+            text: targetEmail,
             style: GoogleFonts.manrope(
               fontWeight: FontWeight.w800,
               color: AppTheme.primary,
@@ -194,45 +197,56 @@ class SuccessScreen extends StatelessWidget {
   }
 
   Widget _buildActionButton(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/login',
-        (route) => false,
+    return Container(
+      height: 56,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: AppTheme.leafGradient,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primary.withValues(alpha: 0.30),
+            offset: const Offset(0, 8),
+            blurRadius: 20,
+          ),
+        ],
       ),
-      child: Container(
-        height: 56,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          gradient: AppTheme.leafGradient,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.primary.withValues(alpha: 0.30),
-              offset: const Offset(0, 8),
-              blurRadius: 20,
+          onTap: () => Navigator.pushNamedAndRemoveUntil(
+            context,
+            '/login',
+            (route) => false,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Back to Login',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Back to Login',
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.arrow_forward_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -257,7 +271,13 @@ class SuccessScreen extends StatelessWidget {
           MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
-              onTap: () => Navigator.pop(context),
+              onTap: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                } else {
+                  Navigator.pushReplacementNamed(context, '/forgot-password');
+                }
+              },
               child: Text(
                 'Try again',
                 style: GoogleFonts.manrope(

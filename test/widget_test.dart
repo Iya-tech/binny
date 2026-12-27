@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:binny_mobapp/screens/about_screen.dart';
 import 'package:binny_mobapp/screens/success_screen.dart';
 import 'package:binny_mobapp/services/gamification_service.dart';
+import 'package:binny_mobapp/services/gemini_service.dart';
 import 'package:binny_mobapp/services/history_service.dart';
 import 'package:binny_mobapp/theme/app_theme.dart';
+import 'package:binny_mobapp/widgets/binny_bottom_nav.dart';
 
 HistoryItem _makeItem({
   required String id,
@@ -31,6 +34,66 @@ HistoryItem _makeItem({
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  group('GeminiService parsing & normalization', () {
+    test('normalizes category variants to the 4 canonical RA 9003 values', () {
+      expect(GeminiService.normalizeCategory('BIODEGRADABLE'), 'BIODEGRADABLE');
+      expect(GeminiService.normalizeCategory('organic waste'), 'BIODEGRADABLE');
+      expect(
+        GeminiService.normalizeCategory('non biodegradable'),
+        'NON-BIODEGRADABLE',
+      );
+      expect(
+        GeminiService.normalizeCategory('RESIDUAL'),
+        'NON-BIODEGRADABLE',
+      );
+      expect(GeminiService.normalizeCategory('recyclables'), 'RECYCLABLE');
+      expect(GeminiService.normalizeCategory('e-waste'), 'HAZARDOUS');
+      expect(GeminiService.normalizeCategory(''), 'NON-BIODEGRADABLE');
+    });
+
+    test('parses raw, single-line fenced, and prose-wrapped JSON cleanly', () {
+      final raw = GeminiService.parseJsonResponse('{"name":"Bottle"}');
+      expect(raw['name'], 'Bottle');
+
+      final singleLineFence = GeminiService.parseJsonResponse(
+        '```json {"name":"Can","category":"RECYCLABLE"} ```',
+      );
+      expect(singleLineFence['name'], 'Can');
+      expect(singleLineFence['category'], 'RECYCLABLE');
+
+      final proseWrapped = GeminiService.parseJsonResponse(
+        'Here is the result:\n{"name":"Peel","category":"BIODEGRADABLE"}\nDone!',
+      );
+      expect(proseWrapped['name'], 'Peel');
+    });
+
+    test('detects PNG, WebP, GIF, and JPEG magic bytes', () {
+      expect(
+        GeminiService.detectMimeType(
+          Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D]),
+        ),
+        'image/png',
+      );
+      expect(
+        GeminiService.detectMimeType(
+          Uint8List.fromList([
+            0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00,
+            0x57, 0x45, 0x42, 0x50,
+          ]),
+        ),
+        'image/webp',
+      );
+      expect(
+        GeminiService.detectMimeType(Uint8List.fromList([0x47, 0x49, 0x46])),
+        'image/gif',
+      );
+      expect(
+        GeminiService.detectMimeType(Uint8List.fromList([0xFF, 0xD8, 0xFF])),
+        'image/jpeg',
+      );
+    });
   });
 
   group('GamificationService', () {
@@ -96,8 +159,9 @@ void main() {
       expect(GamificationService.calculateTotalPoints(items), 32);
     });
 
-    test('maps points to Eco-Rank levels correctly', () {
-      expect(GamificationService.getLevelInfo(0).currentLevel, 1);
+    test('maps points to Eco-Rank levels and clamps negatives', () {
+      expect(GamificationService.getLevelInfo(-50).currentLevel, 1);
+      expect(GamificationService.getLevelInfo(-50).totalPoints, 0);
       expect(GamificationService.getLevelInfo(0).rankName, 'Eco Novice');
       expect(GamificationService.getLevelInfo(100).currentLevel, 2);
       expect(GamificationService.getLevelInfo(100).rankName, 'Waste Warrior');
@@ -110,27 +174,49 @@ void main() {
       expect(GamificationService.getLevelInfo(650).rankName, 'Eco Sentinel');
     });
 
-    test('unlocks Eco Novice on first scan and RA 9003 Scholar at 10 views',
+    test('retains earned XP and unlocked badges even after history deletion',
         () async {
-      final before = <HistoryItem>[];
       final after = [
         _makeItem(
           id: 'first',
-          category: 'RECYCLABLE',
+          category: 'HAZARDOUS',
           timestamp: DateTime.now(),
         ),
       ];
 
+      final earnedPts = await GamificationService.getPersistentTotalPoints(
+        after,
+      );
+      expect(earnedPts, 25);
+
       final unlocked = await GamificationService.checkNewBadgeUnlocks(
-        before,
+        const [],
         after,
       );
       expect(unlocked.map((b) => b.id), contains('eco_novice'));
 
+      // Even if the user clears history, XP & unlocked badge persist and never re-pop
+      final ptsAfterDelete = await GamificationService.getPersistentTotalPoints(
+        const [],
+      );
+      expect(ptsAfterDelete, 25);
+
+      final badgesAfterDelete = await GamificationService.getBadges(const []);
+      final novice = badgesAfterDelete.firstWhere((b) => b.id == 'eco_novice');
+      expect(novice.isUnlocked, isTrue);
+
+      final secondUnlock = await GamificationService.checkNewBadgeUnlocks(
+        const [],
+        after,
+      );
+      expect(secondUnlock, isEmpty);
+    });
+
+    test('unlocks RA 9003 Scholar after 10 views', () async {
       for (int i = 0; i < 10; i++) {
         await GamificationService.incrementRa9003ViewCount();
       }
-      final badges = await GamificationService.getBadges(after);
+      final badges = await GamificationService.getBadges(const []);
       final scholar = badges.firstWhere((b) => b.id == 'ra9003_scholar');
       expect(scholar.isUnlocked, isTrue);
       expect(scholar.currentProgress, 10);
@@ -159,8 +245,10 @@ void main() {
         timestamp: DateTime(2026, 6, 2, 14),
       );
 
-      await HistoryService.addHistoryItem(older);
-      await HistoryService.addHistoryItem(newer);
+      await Future.wait([
+        HistoryService.addHistoryItem(older),
+        HistoryService.addHistoryItem(newer),
+      ]);
 
       final list = await HistoryService.getHistory();
       expect(list.length, 2);
@@ -174,6 +262,17 @@ void main() {
 
       await HistoryService.clearHistory();
       expect(await HistoryService.getHistory(), isEmpty);
+    });
+
+    test('skips corrupt JSON entries without wiping valid records', () async {
+      SharedPreferences.setMockInitialValues({
+        'binny_scan_history':
+            '["not-an-object", {"id":"ok","name":"Glass Jar","category":"RECYCLABLE","description":"Rinse first","imagePath":"","timestamp":12345}]',
+      });
+      final items = await HistoryService.getHistory();
+      expect(items.length, 1);
+      expect(items.first.id, 'ok');
+      expect(items.first.name, 'Glass Jar');
     });
   });
 
@@ -193,13 +292,31 @@ void main() {
     });
   });
 
-  group('Widget smoke tests', () {
-    testWidgets('SuccessScreen renders recovery email cleanly', (tester) async {
+  group('Widget smoke & narrow-viewport overflow tests', () {
+    testWidgets('SuccessScreen handles empty email without overflow at 320px',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
-        const MaterialApp(home: SuccessScreen(email: 'sofia@example.com')),
+        const MaterialApp(home: SuccessScreen(email: '')),
       );
       expect(find.text('Success!'), findsOneWidget);
       expect(find.text('Back to Login'), findsOneWidget);
+    });
+
+    testWidgets('BinnyBottomNav renders cleanly at 320px width', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: BinnyBottomNav(activeIndex: 2)),
+        ),
+      );
+      expect(find.text('History'), findsOneWidget);
     });
 
     testWidgets('AboutScreen renders Binny mission and RA 9003 section', (

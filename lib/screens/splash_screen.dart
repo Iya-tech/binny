@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -57,25 +58,39 @@ class _SplashScreenState extends State<SplashScreen>
     // Navigate after animation completes
     _navTimer = Timer(const Duration(milliseconds: 2200), () async {
       if (!mounted) return;
-      final prefs = await SharedPreferences.getInstance();
-      final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      if (!hasConsented) {
-        Navigator.pushReplacementNamed(context, '/privacy');
-        return;
-      }
-
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        final cached = prefs.getString('cached_user_name');
-        if (cached != null && cached.isNotEmpty) {
-          HomeScreen.cachedName = cached;
+        if (!hasConsented) {
+          Navigator.pushReplacementNamed(context, '/privacy');
+          return;
         }
-        Navigator.pushReplacementNamed(context, '/home');
-      } else {
-        Navigator.pushReplacementNamed(context, '/login');
+
+        // Wait briefly for Firebase Auth persistence hydration on web/cold start
+        User? user = FirebaseAuth.instance.currentUser;
+        user ??= await FirebaseAuth.instance.authStateChanges().first.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => null,
+        );
+
+        if (!mounted) return;
+        if (user != null) {
+          final cached = prefs.getString('cached_user_name');
+          if (cached != null && cached.isNotEmpty) {
+            HomeScreen.cachedName = cached;
+          }
+          Navigator.pushReplacementNamed(context, '/home');
+        } else {
+          Navigator.pushReplacementNamed(context, '/login');
+        }
+      } catch (e) {
+        debugPrint('Splash navigation error: $e');
+        if (mounted) {
+          Navigator.pushReplacementNamed(context, '/login');
+        }
       }
     });
   }
@@ -92,7 +107,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F8F5),
+      backgroundColor: AppTheme.surface,
       body: Stack(
         children: [
           // Background decoration
@@ -309,14 +324,14 @@ class _SplashScreenState extends State<SplashScreen>
 
           const SizedBox(height: 16),
 
-          // Status text
+          // Status text (WCAG AA contrast)
           Text(
             'INITIALIZING AI MODELS',
             style: GoogleFonts.manrope(
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
-              letterSpacing: 2.0,
-              color: const Color(0xFF40493D).withValues(alpha: 0.45),
+              letterSpacing: 1.8,
+              color: AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
             ),
           ),
         ],

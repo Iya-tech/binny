@@ -49,6 +49,28 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
     }
   }
 
+  String get _errorHeadline {
+    switch (widget.errorType) {
+      case 'OUT OF SCOPE':
+        return 'No Waste Detected';
+      case 'FORMAT UNSUPPORTED':
+        return 'Unsupported Format';
+      default:
+        return 'Image Too Blurry';
+    }
+  }
+
+  String get _errorBody {
+    switch (widget.errorType) {
+      case 'OUT OF SCOPE':
+        return 'We couldn\'t detect any waste item in this photo. Please make sure the item is clearly visible and centered.';
+      case 'FORMAT UNSUPPORTED':
+        return 'This file type is not supported. Please upload a JPG, PNG, or WEBP photo instead.';
+      default:
+        return 'Your photo looks too blurry for accurate classification. Try holding steady with better lighting.';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -58,89 +80,113 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
           padding: const EdgeInsets.only(
             left: 24,
             right: 24,
-            top: 24,
+            top: 16,
             bottom: 32,
           ),
           child: BinnyResponsiveBody(
             maxWidth: 460,
             child: Column(
-            children: [
-              // Error Content Canvas
-              _buildErrorCard(),
-
-              const SizedBox(height: 24),
-
-              // Error Messaging
-              Text(
-                widget.errorType == "OUT OF SCOPE"
-                    ? 'No Waste Detected'
-                    : 'Image Not Valid',
-                style: AppTheme.headline.copyWith(
-                  fontSize: 32,
-                  color: AppTheme.error,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
+              children: [
+                // Top exit button
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Tooltip(
+                    message: 'Back',
+                    child: Material(
+                      color: AppTheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.pop(context),
+                        child: const SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: AppTheme.primary,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  widget.errorType == "OUT OF SCOPE"
-                      ? 'We couldn\'t detect any waste in this photo. Please make sure the waste item is clearly visible.'
-                      : 'Your photo is too blurry or in an unsupported format. Please try again with a clearer photo.',
+
+                const SizedBox(height: 16),
+
+                // Error Content Canvas
+                _buildErrorCard(),
+
+                const SizedBox(height: 24),
+
+                // Error Messaging
+                Text(
+                  _errorHeadline,
                   textAlign: TextAlign.center,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 15,
-                    height: 1.5,
-                    color: AppTheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
+                  style: AppTheme.headline.copyWith(
+                    fontSize: 30,
+                    color: AppTheme.error,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
                   ),
                 ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Action Cluster
-              _buildActionButton(
-                label: 'Retake Photo',
-                icon: Icons.photo_camera,
-                isPrimary: true,
-                onPressed: () {
-                  Navigator.pop(context, "retake");
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildActionButton(
-                label: 'Upload Different Photo',
-                icon: Icons.upload_file,
-                isPrimary: false,
-                onPressed: () {
-                  Navigator.pop(context, "repick");
-                },
-              ),
-
-              const SizedBox(height: 24),
-
-              // Guidance Bento Section
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildBentoItem(
-                      icon: Icons.light_mode,
-                      label: 'Good Lighting',
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    _errorBody,
+                    textAlign: TextAlign.center,
+                    style: AppTheme.body.copyWith(
+                      fontSize: 15,
+                      height: 1.5,
+                      color: AppTheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildBentoItem(
-                      icon: Icons.center_focus_strong,
-                      label: 'Steady Focus',
+                ),
+
+                const SizedBox(height: 24),
+
+                // Action Cluster
+                _buildActionButton(
+                  label: 'Retake Photo',
+                  icon: Icons.photo_camera_rounded,
+                  isPrimary: true,
+                  onPressed: () {
+                    Navigator.pop(context, "retake");
+                  },
+                ),
+                const SizedBox(height: 16),
+                _buildActionButton(
+                  label: 'Upload Different Photo',
+                  icon: Icons.upload_file_rounded,
+                  isPrimary: false,
+                  onPressed: () {
+                    Navigator.pop(context, "repick");
+                  },
+                ),
+
+                const SizedBox(height: 24),
+
+                // Guidance Bento Section
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildBentoItem(
+                        icon: Icons.light_mode_rounded,
+                        label: 'Good Lighting',
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildBentoItem(
+                        icon: Icons.center_focus_strong_rounded,
+                        label: 'Steady Focus',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -202,7 +248,7 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
                         ],
                       ),
                       child: const Icon(
-                        Icons.warning,
+                        Icons.warning_amber_rounded,
                         color: AppTheme.error,
                         size: 48,
                       ),
@@ -223,7 +269,7 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
-                            Icons.visibility_off,
+                            Icons.visibility_off_rounded,
                             color: Colors.white,
                             size: 14,
                           ),
@@ -253,7 +299,11 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
               right: 16,
               child: Opacity(
                 opacity: 0.1,
-                child: const Icon(Icons.eco, size: 60, color: Colors.black),
+                child: const Icon(
+                  Icons.eco_rounded,
+                  size: 60,
+                  color: Colors.black,
+                ),
               ),
             ),
           ],
@@ -303,56 +353,54 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
     required bool isPrimary,
     required VoidCallback onPressed,
   }) {
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        height: 56,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          gradient: isPrimary
-              ? LinearGradient(
-                  colors: [AppTheme.primary, AppTheme.primaryContainer],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-          color: isPrimary ? null : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: isPrimary
-              ? null
-              : Border.all(
-                  color: AppTheme.primary.withValues(alpha: 0.4),
-                  width: 1.5,
-                ),
-          boxShadow: isPrimary
-              ? [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: isPrimary ? Colors.white : AppTheme.primary,
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 16,
-                color: isPrimary ? Colors.white : AppTheme.primary,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.2,
+    return Container(
+      height: 56,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: isPrimary ? AppTheme.leafGradient : null,
+        color: isPrimary ? null : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: isPrimary
+            ? null
+            : Border.all(
+                color: AppTheme.primary.withValues(alpha: 0.4),
+                width: 1.5,
               ),
-            ),
-          ],
+        boxShadow: isPrimary
+            ? [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.15),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onPressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: isPrimary ? Colors.white : AppTheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  color: isPrimary ? Colors.white : AppTheme.primary,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

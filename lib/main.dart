@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// Import all screens for routing
+import 'firebase_options.dart';
+import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/registration_screen.dart';
@@ -14,35 +19,32 @@ import 'screens/success_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/main_hub_screen.dart';
 
-import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Load environment variables gracefully (optional when using --dart-define)
   try {
-    await dotenv.load(fileName: ".env");
+    await dotenv.load(fileName: '.env');
   } catch (e) {
     debugPrint(
-      "Optional .env file not loaded (using --dart-define if configured): $e",
+      'Optional .env file not loaded (using --dart-define if configured): $e',
     );
   }
 
   // Initialize Firebase App
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Pre-load user greeting cache synchronously before app starts to prevent visual glitching on cold start
+  // Only pre-load user greeting cache if an authenticated session is active
   try {
-    final prefs = await SharedPreferences.getInstance();
-    final cached = prefs.getString('cached_user_name');
-    if (cached != null && cached.isNotEmpty) {
-      HomeScreen.cachedName = cached;
+    if (FirebaseAuth.instance.currentUser != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString('cached_user_name');
+      if (cached != null && cached.isNotEmpty) {
+        HomeScreen.cachedName = cached;
+      }
     }
   } catch (e) {
-    debugPrint("Failed to load cached name in main: $e");
+    debugPrint('Failed to load cached name in main: $e');
   }
 
   runApp(const BinnyApp());
@@ -60,27 +62,23 @@ class BinnyApp extends StatelessWidget {
       // Global Theme Configuration
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(
-          0xFFF4F8F5,
-        ), // high-contrast mint-white
+        scaffoldBackgroundColor: AppTheme.surface,
         textTheme: GoogleFonts.manropeTextTheme(Theme.of(context).textTheme),
         colorScheme: const ColorScheme(
           brightness: Brightness.light,
-          primary: Color(0xFF0D631B),
+          primary: AppTheme.primary,
           onPrimary: Colors.white,
-          primaryContainer: Color(0xFF2E7D32),
+          primaryContainer: AppTheme.primaryContainer,
           onPrimaryContainer: Colors.white,
           secondary: Color(0xFF2A6B2C),
           onSecondary: Colors.white,
-          secondaryContainer: Color(0xFFACF4A4),
-          onSecondaryContainer: Color(0xFF307231),
-          error: Color(0xFFBA1A1A),
-          onError: Colors.white,
-          surface: Color(
-            0xFFF4F8F5,
-          ), // Matching high-contrast mint-white surface
-          onSurface: Color(0xFF1A1C1C),
-          onSurfaceVariant: Color(0xFF40493D),
+          secondaryContainer: AppTheme.secondaryContainer,
+          onSecondaryContainer: AppTheme.onSecondaryContainer,
+          error: AppTheme.error,
+          onError: AppTheme.onError,
+          surface: AppTheme.surface,
+          onSurface: AppTheme.onSurface,
+          onSurfaceVariant: AppTheme.onSurfaceVariant,
         ),
       ),
 
@@ -92,8 +90,6 @@ class BinnyApp extends StatelessWidget {
           settings.arguments,
         );
 
-        // If it is one of the primary bottom nav tabs, use a custom smooth fade transition
-        // to prevent the persistent navbar from sliding off-screen or jumping.
         if (settings.name == '/home' ||
             settings.name == '/history' ||
             settings.name == '/guide') {
@@ -110,21 +106,20 @@ class BinnyApp extends StatelessWidget {
           );
         }
 
-        // Default custom route transition for other screens
         return PageRouteBuilder(
           settings: settings,
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            const begin = Offset(0.0, 0.05); // subtle 5% slide up
+            const begin = Offset(0.0, 0.05);
             const end = Offset.zero;
-            const curve = Curves.easeOutCubic; // cubic easing
+            const curve = Curves.easeOutCubic;
 
-            var tween = Tween(
+            final tween = Tween(
               begin: begin,
               end: end,
             ).chain(CurveTween(curve: curve));
-            var offsetAnimation = animation.drive(tween);
+            final offsetAnimation = animation.drive(tween);
 
             return FadeTransition(
               opacity: animation,
@@ -153,21 +148,92 @@ class BinnyApp extends StatelessWidget {
         return (context) =>
             SuccessScreen(email: arguments is String ? arguments : '');
       case '/home':
-        return (context) => const MainHubScreen(initialIndex: 0);
+        return (context) =>
+            const _ProtectedRouteGate(child: MainHubScreen(initialIndex: 0));
       case '/scanner':
-        return (context) => const ScannerScreen();
+        return (context) => const _ProtectedRouteGate(child: ScannerScreen());
       case '/history':
-        return (context) => const MainHubScreen(initialIndex: 2);
+        return (context) =>
+            const _ProtectedRouteGate(child: MainHubScreen(initialIndex: 2));
       case '/guide':
-        return (context) => const MainHubScreen(initialIndex: 3);
+        return (context) =>
+            const _ProtectedRouteGate(child: MainHubScreen(initialIndex: 3));
       case '/privacy':
         return (context) => const PrivacyConsentScreen();
       case '/about':
         return (context) => const AboutScreen();
       case '/profile':
-        return (context) => const ProfileScreen();
+        return (context) => const _ProtectedRouteGate(child: ProfileScreen());
       default:
         return (context) => const SplashScreen();
     }
+  }
+}
+
+/// Guards authenticated routes against direct URL / deep-link access without
+/// privacy consent or a signed-in Firebase Auth session.
+class _ProtectedRouteGate extends StatefulWidget {
+  final Widget child;
+
+  const _ProtectedRouteGate({required this.child});
+
+  @override
+  State<_ProtectedRouteGate> createState() => _ProtectedRouteGateState();
+}
+
+class _ProtectedRouteGateState extends State<_ProtectedRouteGate> {
+  bool _checking = true;
+  bool _allowed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _verifyAccess();
+  }
+
+  Future<void> _verifyAccess() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
+      if (!mounted) return;
+      if (!hasConsented) {
+        Navigator.pushReplacementNamed(context, '/privacy');
+        return;
+      }
+
+      User? user = FirebaseAuth.instance.currentUser;
+      user ??= await FirebaseAuth.instance.authStateChanges().first.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => null,
+      );
+
+      if (!mounted) return;
+      if (user == null) {
+        Navigator.pushReplacementNamed(context, '/login');
+        return;
+      }
+
+      setState(() {
+        _allowed = true;
+        _checking = false;
+      });
+    } catch (e) {
+      debugPrint('Route guard check failed: $e');
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/login');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_allowed) return widget.child;
+    return Scaffold(
+      backgroundColor: AppTheme.surface,
+      body: Center(
+        child: _checking
+            ? const CircularProgressIndicator(color: AppTheme.primary)
+            : const SizedBox.shrink(),
+      ),
+    );
   }
 }

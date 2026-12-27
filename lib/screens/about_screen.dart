@@ -1,11 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/gamification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_top_bar.dart';
 import '../widgets/responsive_layout.dart';
 
-class AboutScreen extends StatelessWidget {
+class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
+
+  @override
+  State<AboutScreen> createState() => _AboutScreenState();
+}
+
+class _AboutScreenState extends State<AboutScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Count reading the full RA 9003 overview toward the RA 9003 Scholar badge
+    GamificationService.incrementRa9003ViewCount().catchError((_) => 0);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +39,7 @@ class HistoryItem {
   }
 
   factory HistoryItem.fromJson(Map<String, dynamic> json) {
+    final tsRaw = json['timestamp']?.toString();
     return HistoryItem(
       id:
           json['id']?.toString() ??
@@ -46,8 +48,8 @@ class HistoryItem {
       category: json['category']?.toString() ?? 'NON-BIODEGRADABLE',
       description: json['description']?.toString() ?? '',
       imagePath: json['imagePath']?.toString() ?? '',
-      timestamp: json['timestamp'] != null
-          ? DateTime.tryParse(json['timestamp']) ?? DateTime.now()
+      timestamp: tsRaw != null
+          ? DateTime.tryParse(tsRaw) ?? DateTime.now()
           : DateTime.now(),
       preparationSteps:
           (json['preparationSteps'] as List<dynamic>?)
@@ -58,11 +60,11 @@ class HistoryItem {
           (json['secondaryTips'] as List<dynamic>?)?.map((e) {
             if (e is Map) {
               return {
-                "title": e['title']?.toString() ?? "",
-                "description": e['description']?.toString() ?? "",
+                'title': e['title']?.toString() ?? '',
+                'description': e['description']?.toString() ?? '',
               };
             }
-            return {"title": "General Tip", "description": e.toString()};
+            return {'title': 'General Tip', 'description': e.toString()};
           }).toList() ??
           [],
     );
@@ -73,32 +75,59 @@ class HistoryService {
   static const String _legacyStorageKey = 'binny_scan_history';
   static const int _maxHistoryItems = 200;
 
-  /// Broadcasts whenever scan history changes so tabs stay synchronized.
+  /// Broadcasts whenever scan history or eco-stats change so all tabs stay synced.
   static final ValueNotifier<int> changeNotifier = ValueNotifier<int>(0);
 
-  static void _notifyChanged() {
+  /// Serializes read-modify-write mutations to prevent concurrent race conditions.
+  static Future<void> _mutationQueue = Future<void>.value();
+
+  static void notifyChanged() {
     changeNotifier.value++;
   }
 
-  static String _resolveStorageKey() {
+  static Future<T> _enqueue<T>(Future<T> Function() action) {
+    final next = _mutationQueue.then((_) => action());
+    _mutationQueue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  static String? currentUid() {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid != null && uid.isNotEmpty) {
-        return '${_legacyStorageKey}_$uid';
-      }
+      if (uid != null && uid.isNotEmpty) return uid;
     } catch (_) {
-      // Firebase may not be initialized in unit tests; fall back to default key.
+      // Firebase may not be initialized in unit tests.
+    }
+    return null;
+  }
+
+  static String _resolveStorageKey({String? uid}) {
+    final effectiveUid = uid ?? currentUid();
+    if (effectiveUid != null && effectiveUid.isNotEmpty) {
+      return '${_legacyStorageKey}_$effectiveUid';
     }
     return _legacyStorageKey;
   }
 
-  // Get all history items sorted by newest first
-  static Future<List<HistoryItem>> getHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs
-        .reload(); // Force reload from disk to prevent stale cache issues
+  static Future<void> _deleteLocalFileIfOwned(String path) async {
+    if (kIsWeb || path.isEmpty) return;
+    if (path.startsWith('http') || path.startsWith('blob:')) return;
+    if (!path.contains('binny_scan_')) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Failed to clean up local scan file: $e');
+    }
+  }
 
-    final storageKey = _resolveStorageKey();
+  static Future<List<HistoryItem>> _readInternal({String? uid}) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+
+    final storageKey = _resolveStorageKey(uid: uid);
     String? historyJson = prefs.getString(storageKey);
 
     // One-time seamless migration for existing installs upgrading to user-scoped keys
@@ -111,76 +140,125 @@ class HistoryService {
       }
     }
 
-    if (historyJson == null) {
+    if (historyJson == null || historyJson.isEmpty) {
       return [];
     }
 
     try {
-      final List<dynamic> decodedList = jsonDecode(historyJson);
-      final items = decodedList
-          .map((item) => HistoryItem.fromJson(item))
-          .toList();
+      final decoded = jsonDecode(historyJson);
+      if (decoded is! List) return [];
+
+      // Parse item-by-item so one corrupt record never wipes valid history
+      final List<HistoryItem> items = [];
+      for (final raw in decoded) {
+        if (raw is Map<String, dynamic>) {
+          try {
+            items.add(HistoryItem.fromJson(raw));
+          } catch (e) {
+            debugPrint('Skipping corrupt history entry: $e');
+          }
+        } else if (raw is Map) {
+          try {
+            items.add(HistoryItem.fromJson(Map<String, dynamic>.from(raw)));
+          } catch (e) {
+            debugPrint('Skipping corrupt history entry: $e');
+          }
+        }
+      }
       items.sort((a, b) => b.timestamp.compareTo(a.timestamp));
       return items;
     } catch (e) {
-      debugPrint('Error decoding history: $e');
+      debugPrint('Error decoding history JSON: $e');
       return [];
     }
   }
 
-  // Add a new item to history (capped to prevent unbounded storage growth)
-  static Future<void> addHistoryItem(HistoryItem item) async {
-    final prefs = await SharedPreferences.getInstance();
-    final List<HistoryItem> currentHistory = await getHistory();
-
-    currentHistory.insert(0, item);
-    if (currentHistory.length > _maxHistoryItems) {
-      currentHistory.removeRange(_maxHistoryItems, currentHistory.length);
-    }
-
-    final String encodedList = jsonEncode(
-      currentHistory.map((e) => e.toJson()).toList(),
-    );
-    await prefs.setString(_resolveStorageKey(), encodedList);
-    _notifyChanged();
+  // Get all history items sorted by newest first
+  static Future<List<HistoryItem>> getHistory({String? uid}) {
+    return _enqueue(() => _readInternal(uid: uid));
   }
 
-  // Update an existing item in history
-  static Future<void> updateHistoryItem(HistoryItem updatedItem) async {
-    final prefs = await SharedPreferences.getInstance();
-    final List<HistoryItem> currentHistory = await getHistory();
+  // Add a new item to history (serialized & capped to prevent unbounded growth)
+  static Future<void> addHistoryItem(HistoryItem item, {String? uid}) {
+    return _enqueue(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final List<HistoryItem> currentHistory = await _readInternal(uid: uid);
 
-    final index = currentHistory.indexWhere(
-      (item) => item.id == updatedItem.id,
-    );
-    if (index != -1) {
-      currentHistory[index] = updatedItem;
+      currentHistory.insert(0, item);
+      if (currentHistory.length > _maxHistoryItems) {
+        final evicted = currentHistory.sublist(_maxHistoryItems);
+        currentHistory.removeRange(_maxHistoryItems, currentHistory.length);
+        for (final old in evicted) {
+          await _deleteLocalFileIfOwned(old.imagePath);
+        }
+      }
+
       final String encodedList = jsonEncode(
         currentHistory.map((e) => e.toJson()).toList(),
       );
-      await prefs.setString(_resolveStorageKey(), encodedList);
-      _notifyChanged();
-    }
+      await prefs.setString(_resolveStorageKey(uid: uid), encodedList);
+      notifyChanged();
+    });
   }
 
-  // Clear all history for the current user
-  static Future<void> clearHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_resolveStorageKey());
-    _notifyChanged();
+  // Update an existing item in history (explicit uid prevents cross-account mutation)
+  static Future<void> updateHistoryItem(
+    HistoryItem updatedItem, {
+    String? uid,
+    bool deletePreviousLocalFile = false,
+  }) {
+    return _enqueue(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final List<HistoryItem> currentHistory = await _readInternal(uid: uid);
+
+      final index = currentHistory.indexWhere(
+        (item) => item.id == updatedItem.id,
+      );
+      if (index != -1) {
+        final previousPath = currentHistory[index].imagePath;
+        currentHistory[index] = updatedItem;
+        final String encodedList = jsonEncode(
+          currentHistory.map((e) => e.toJson()).toList(),
+        );
+        await prefs.setString(_resolveStorageKey(uid: uid), encodedList);
+        if (deletePreviousLocalFile && previousPath != updatedItem.imagePath) {
+          await _deleteLocalFileIfOwned(previousPath);
+        }
+        notifyChanged();
+      }
+    });
   }
 
-  // Delete a specific history item
-  static Future<void> deleteHistoryItem(String id) async {
-    final prefs = await SharedPreferences.getInstance();
-    final List<HistoryItem> currentHistory = await getHistory();
+  // Clear all history for the current user and remove owned local scan images
+  static Future<void> clearHistory({String? uid}) {
+    return _enqueue(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final currentHistory = await _readInternal(uid: uid);
+      for (final item in currentHistory) {
+        await _deleteLocalFileIfOwned(item.imagePath);
+      }
+      await prefs.remove(_resolveStorageKey(uid: uid));
+      notifyChanged();
+    });
+  }
 
-    currentHistory.removeWhere((item) => item.id == id);
+  // Delete a specific history item and its owned local scan file
+  static Future<void> deleteHistoryItem(String id, {String? uid}) {
+    return _enqueue(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final List<HistoryItem> currentHistory = await _readInternal(uid: uid);
 
-    final String encodedList = jsonEncode(
-      currentHistory.map((e) => e.toJson()).toList(),
-    );
-    await prefs.setString(_resolveStorageKey(), encodedList);
-    _notifyChanged();
+      final removed = currentHistory.where((item) => item.id == id).toList();
+      currentHistory.removeWhere((item) => item.id == id);
+
+      final String encodedList = jsonEncode(
+        currentHistory.map((e) => e.toJson()).toList(),
+      );
+      await prefs.setString(_resolveStorageKey(uid: uid), encodedList);
+      for (final item in removed) {
+        await _deleteLocalFileIfOwned(item.imagePath);
+      }
+      notifyChanged();
+    });
   }
 }

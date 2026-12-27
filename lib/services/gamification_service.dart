@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'history_service.dart';
@@ -59,17 +58,22 @@ class ScanPointsInfo {
 
 class GamificationService {
   static const String _ra9003Key = 'ra_9003_view_count';
+  static const String _unlockedBadgesKey = 'binny_unlocked_badges';
+  static const String _highWaterPointsKey = 'binny_high_water_points';
 
-  static String _resolveRa9003Key() {
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid != null && uid.isNotEmpty) {
-        return '${_ra9003Key}_$uid';
-      }
-    } catch (_) {
-      // Firebase may not be initialized in unit tests.
+  static String _scopedKey(String base) {
+    final uid = HistoryService.currentUid();
+    if (uid != null && uid.isNotEmpty) {
+      return '${base}_$uid';
     }
-    return _ra9003Key;
+    return base;
+  }
+
+  /// Normalizes a timestamp to a UTC calendar day so DST transitions
+  /// (23-hour / 25-hour local days) never corrupt `.inDays` streak math.
+  static DateTime _utcDay(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    return DateTime.utc(local.year, local.month, local.day);
   }
 
   static int getPointsForCategory(String category) {
@@ -100,13 +104,12 @@ class GamificationService {
   static int calculateCurrentStreak(List<HistoryItem> history) {
     if (history.isEmpty) return 0;
 
-    final Set<DateTime> uniqueDates = history.map((item) {
-      final t = item.timestamp.toLocal();
-      return DateTime(t.year, t.month, t.day);
-    }).toSet();
+    final Set<DateTime> uniqueDates = history
+        .map((item) => _utcDay(item.timestamp))
+        .toSet();
 
-    final List<DateTime> sortedDates = uniqueDates.toList();
-    sortedDates.sort((a, b) => a.compareTo(b));
+    final List<DateTime> sortedDates = uniqueDates.toList()
+      ..sort((a, b) => a.compareTo(b));
 
     int runningStreak = 1;
     for (int i = 0; i < sortedDates.length - 1; i++) {
@@ -118,8 +121,7 @@ class GamificationService {
       }
     }
 
-    final now = DateTime.now().toLocal();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _utcDay(DateTime.now());
     final lastScanDate = sortedDates.last;
     final diffFromToday = today.difference(lastScanDate).inDays;
 
@@ -133,16 +135,15 @@ class GamificationService {
   static int calculateTotalPoints(List<HistoryItem> history) {
     if (history.isEmpty) return 0;
 
-    final List<HistoryItem> sortedHistory = List.from(history);
-    sortedHistory.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final List<HistoryItem> sortedHistory = List.from(history)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
     int total = 0;
     int runningStreak = 0;
     DateTime? lastDate;
 
-    for (var item in sortedHistory) {
-      final t = item.timestamp.toLocal();
-      final date = DateTime(t.year, t.month, t.day);
+    for (final item in sortedHistory) {
+      final date = _utcDay(item.timestamp);
 
       if (lastDate == null) {
         runningStreak = 1;
@@ -163,6 +164,20 @@ class GamificationService {
     return total;
   }
 
+  /// Returns persistent total points (high-water mark so deleting old logs or
+  /// reaching the 200-item history cap never demotes the user's earned XP/rank).
+  static Future<int> getPersistentTotalPoints(List<HistoryItem> history) async {
+    final computed = calculateTotalPoints(history);
+    final prefs = await SharedPreferences.getInstance();
+    final key = _scopedKey(_highWaterPointsKey);
+    final stored = prefs.getInt(key) ?? 0;
+    final best = computed > stored ? computed : stored;
+    if (best != stored) {
+      await prefs.setInt(key, best);
+    }
+    return best;
+  }
+
   static Future<ScanPointsInfo> getPointsInfoForItem(
     HistoryItem targetItem,
   ) async {
@@ -181,9 +196,8 @@ class GamificationService {
     double activeMultiplier = 1.0;
     int streakAtScan = 0;
 
-    for (var item in items) {
-      final t = item.timestamp.toLocal();
-      final date = DateTime(t.year, t.month, t.day);
+    for (final item in items) {
+      final date = _utcDay(item.timestamp);
 
       if (lastDate == null) {
         runningStreak = 1;
@@ -213,36 +227,37 @@ class GamificationService {
     );
   }
 
-  static LevelInfo getLevelInfo(int points) {
+  static LevelInfo getLevelInfo(int rawPoints) {
+    final int points = rawPoints < 0 ? 0 : rawPoints;
     int level = 1;
-    String rank = "Eco Novice";
+    String rank = 'Eco Novice';
     int currentLevelPoints = 0;
     int neededForNext = 100;
     double progress = 0.0;
 
     if (points < 100) {
       level = 1;
-      rank = "Eco Novice";
+      rank = 'Eco Novice';
       currentLevelPoints = points;
       neededForNext = 100;
       progress = points / 100.0;
     } else if (points < 300) {
       level = 2;
-      rank = "Waste Warrior";
+      rank = 'Waste Warrior';
       currentLevelPoints = points - 100;
       neededForNext = 200;
       progress = currentLevelPoints / 200.0;
     } else if (points < 600) {
       level = 3;
-      rank = "Green Ambassador";
+      rank = 'Green Ambassador';
       currentLevelPoints = points - 300;
       neededForNext = 300;
       progress = currentLevelPoints / 300.0;
     } else {
       level = 4;
-      rank = "Eco Sentinel";
+      rank = 'Eco Sentinel';
       currentLevelPoints = points - 600;
-      neededForNext = 1000; // soft cap
+      neededForNext = 1000;
       progress = (currentLevelPoints / 1000.0).clamp(0.0, 1.0);
     }
 
@@ -258,16 +273,18 @@ class GamificationService {
 
   static Future<int> incrementRa9003ViewCount() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = _resolveRa9003Key();
+    final key = _scopedKey(_ra9003Key);
     final current = prefs.getInt(key) ?? 0;
     final next = current + 1;
     await prefs.setInt(key, next);
+    HistoryService.notifyChanged();
     return next;
   }
 
   static Future<int> getRa9003ViewCount() async {
     final prefs = await SharedPreferences.getInstance();
-    final key = _resolveRa9003Key();
+    await prefs.reload();
+    final key = _scopedKey(_ra9003Key);
     int? count = prefs.getInt(key);
     if (count == null && key != _ra9003Key) {
       final legacy = prefs.getInt(_ra9003Key);
@@ -280,23 +297,25 @@ class GamificationService {
     return count ?? 0;
   }
 
-  static Future<void> clearRa9003ViewCount() async {
+  static Future<void> clearUserGamificationData() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_resolveRa9003Key());
+    await prefs.remove(_scopedKey(_ra9003Key));
     await prefs.remove(_ra9003Key);
+    await prefs.remove(_scopedKey(_unlockedBadgesKey));
+    await prefs.remove(_scopedKey(_highWaterPointsKey));
   }
+
+  static Future<void> clearRa9003ViewCount() => clearUserGamificationData();
 
   static int calculateStreakDays(List<HistoryItem> history) {
     if (history.isEmpty) return 0;
 
-    // Map timestamps to unique local dates (ignoring time elements)
-    final Set<DateTime> uniqueDates = history.map((item) {
-      final t = item.timestamp.toLocal();
-      return DateTime(t.year, t.month, t.day);
-    }).toSet();
+    final Set<DateTime> uniqueDates = history
+        .map((item) => _utcDay(item.timestamp))
+        .toSet();
 
-    final List<DateTime> sortedDates = uniqueDates.toList();
-    sortedDates.sort((a, b) => a.compareTo(b));
+    final List<DateTime> sortedDates = uniqueDates.toList()
+      ..sort((a, b) => a.compareTo(b));
 
     int maxStreak = 1;
     int currentStreak = 1;
@@ -316,7 +335,21 @@ class GamificationService {
     return maxStreak;
   }
 
-  static Future<List<BadgeItem>> getBadges(List<HistoryItem> history) async {
+  static Future<Set<String>> _getPersistedUnlockedBadgeIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_scopedKey(_unlockedBadgesKey)) ?? const [])
+        .toSet();
+  }
+
+  static Future<void> _persistUnlockedBadgeIds(Set<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_scopedKey(_unlockedBadgesKey), ids.toList());
+  }
+
+  static Future<List<BadgeItem>> getBadges(
+    List<HistoryItem> history, {
+    bool persistUnlocks = true,
+  }) async {
     final int bioCount = history
         .where((e) => e.category.toUpperCase() == 'BIODEGRADABLE')
         .length;
@@ -331,17 +364,19 @@ class GamificationService {
         .length;
     final int viewCount = await getRa9003ViewCount();
     final int streakCount = calculateStreakDays(history);
+    final Set<String> persisted = await _getPersistedUnlockedBadgeIds();
 
-    return [
+    final badges = [
       BadgeItem(
         id: 'eco_novice',
         name: 'Eco Novice',
         description:
             'You\'ve taken the first active step toward a cleaner planet by registering and scanning solid waste.',
-        icon: Icons.eco,
-        color: const Color(0xFF2E7D32), // Emerald
-        isUnlocked: history.isNotEmpty,
-        currentProgress: history.isNotEmpty ? 1 : 0,
+        icon: Icons.eco_rounded,
+        color: const Color(0xFF2E7D32),
+        isUnlocked: history.isNotEmpty || persisted.contains('eco_novice'),
+        currentProgress:
+            (history.isNotEmpty || persisted.contains('eco_novice')) ? 1 : 0,
         targetProgress: 1,
         criteria: 'Perform your first waste scan with Binny.',
       ),
@@ -350,10 +385,12 @@ class GamificationService {
         name: 'Organic Alchemist',
         description:
             'Master of organic cycles. Composting prevents biodegradable waste from releasing harmful methane gas.',
-        icon: Icons.compost,
-        color: const Color(0xFF1B5E20), // Forest Green
-        isUnlocked: bioCount >= 15,
-        currentProgress: bioCount,
+        icon: Icons.compost_rounded,
+        color: const Color(0xFF1B5E20),
+        isUnlocked: bioCount >= 15 || persisted.contains('organic_alchemist'),
+        currentProgress: persisted.contains('organic_alchemist')
+            ? (bioCount < 15 ? 15 : bioCount)
+            : bioCount,
         targetProgress: 15,
         criteria: 'Scan 15 biodegradable organic waste items.',
       ),
@@ -362,10 +399,12 @@ class GamificationService {
         name: 'Circular Champion',
         description:
             'Closing the loop. Sorting recyclables correctly allows processing centers to convert trash back into raw materials.',
-        icon: Icons.recycling,
-        color: const Color(0xFF1565C0), // Sapphire Blue
-        isUnlocked: recCount >= 15,
-        currentProgress: recCount,
+        icon: Icons.recycling_rounded,
+        color: const Color(0xFF1565C0),
+        isUnlocked: recCount >= 15 || persisted.contains('circular_champion'),
+        currentProgress: persisted.contains('circular_champion')
+            ? (recCount < 15 ? 15 : recCount)
+            : recCount,
         targetProgress: 15,
         criteria: 'Scan 15 recyclable waste items (plastics, cans, glass).',
       ),
@@ -375,9 +414,11 @@ class GamificationService {
         description:
             'Properly disposing of non-biodegradable waste prevents urban flooding and protects our oceans from microplastics.',
         icon: Icons.delete_sweep_rounded,
-        color: const Color(0xFFB71C1C), // Crimson Red
-        isUnlocked: nonBioCount >= 15,
-        currentProgress: nonBioCount,
+        color: const Color(0xFFB71C1C),
+        isUnlocked: nonBioCount >= 15 || persisted.contains('residual_ranger'),
+        currentProgress: persisted.contains('residual_ranger')
+            ? (nonBioCount < 15 ? 15 : nonBioCount)
+            : nonBioCount,
         targetProgress: 15,
         criteria: 'Scan 15 non-biodegradable waste items (residuals).',
       ),
@@ -386,10 +427,12 @@ class GamificationService {
         name: 'Hazard Hero',
         description:
             'Shielding the environment. Keeping batteries and electronics out of regular trash prevents heavy metals from poisoning soils.',
-        icon: Icons.bolt_outlined,
-        color: const Color(0xFFE65100), // Amber/Orange
-        isUnlocked: hazCount >= 8,
-        currentProgress: hazCount,
+        icon: Icons.bolt_rounded,
+        color: const Color(0xFFE65100),
+        isUnlocked: hazCount >= 8 || persisted.contains('hazard_hero'),
+        currentProgress: persisted.contains('hazard_hero')
+            ? (hazCount < 8 ? 8 : hazCount)
+            : hazCount,
         targetProgress: 8,
         criteria: 'Identify and properly route 8 hazardous items.',
       ),
@@ -399,9 +442,11 @@ class GamificationService {
         description:
             'A legally empowered citizen. Understanding Republic Act 9003 gives you the knowledge to champion solid waste segregation rules.',
         icon: Icons.gavel_rounded,
-        color: const Color(0xFF8D6E63), // Bronze
-        isUnlocked: viewCount >= 10,
-        currentProgress: viewCount,
+        color: const Color(0xFF8D6E63),
+        isUnlocked: viewCount >= 10 || persisted.contains('ra9003_scholar'),
+        currentProgress: persisted.contains('ra9003_scholar')
+            ? (viewCount < 10 ? 10 : viewCount)
+            : viewCount,
         targetProgress: 10,
         criteria: 'Read the RA 9003 legislative references 10 times.',
       ),
@@ -410,25 +455,43 @@ class GamificationService {
         name: 'Clean Streak',
         description:
             'Unstoppable eco habits. Success is built on minor daily routines, keeping waste out of landfills every day.',
-        icon: Icons.local_fire_department,
-        color: const Color(0xFFD84315), // Deep Orange/Sunset Red
-        isUnlocked: streakCount >= 7,
-        currentProgress: streakCount,
+        icon: Icons.local_fire_department_rounded,
+        color: const Color(0xFFD84315),
+        isUnlocked: streakCount >= 7 || persisted.contains('clean_streak'),
+        currentProgress: persisted.contains('clean_streak')
+            ? (streakCount < 7 ? 7 : streakCount)
+            : streakCount,
         targetProgress: 7,
         criteria: 'Properly classify waste on 7 consecutive days.',
       ),
     ];
+
+    if (persistUnlocks) {
+      final newlyPersisted = {...persisted};
+      for (final b in badges) {
+        if (b.isUnlocked) newlyPersisted.add(b.id);
+      }
+      if (newlyPersisted.length != persisted.length) {
+        await _persistUnlockedBadgeIds(newlyPersisted);
+      }
+    }
+
+    return badges;
   }
 
   static Future<List<BadgeItem>> checkNewBadgeUnlocks(
     List<HistoryItem> historyBeforeNewScan,
     List<HistoryItem> historyAfterNewScan,
   ) async {
-    // 1. Calculate historical view count correctly:
-    // When evaluating RA 9003 Scholar, the view count doesn't change due to a scan,
-    // but this check handles streak, novice, and category milestone changes.
-    final List<BadgeItem> oldBadges = await getBadges(historyBeforeNewScan);
-    final List<BadgeItem> newBadges = await getBadges(historyAfterNewScan);
+    final persistedBefore = await _getPersistedUnlockedBadgeIds();
+    final List<BadgeItem> oldBadges = await getBadges(
+      historyBeforeNewScan,
+      persistUnlocks: false,
+    );
+    final List<BadgeItem> newBadges = await getBadges(
+      historyAfterNewScan,
+      persistUnlocks: true,
+    );
 
     final List<BadgeItem> newlyUnlocked = [];
 
@@ -436,7 +499,9 @@ class GamificationService {
       final oldB = oldBadges[i];
       final newB = newBadges[i];
 
-      if (!oldB.isUnlocked && newB.isUnlocked) {
+      if (!oldB.isUnlocked &&
+          !persistedBefore.contains(newB.id) &&
+          newB.isUnlocked) {
         newlyUnlocked.add(newB);
       }
     }

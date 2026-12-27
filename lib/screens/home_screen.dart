@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         haz++;
       }
     }
-    final points = GamificationService.calculateTotalPoints(history);
+    final points = await GamificationService.getPersistentTotalPoints(history);
     final levelInfo = GamificationService.getLevelInfo(points);
     final streak = GamificationService.calculateCurrentStreak(history);
     if (mounted) {
@@ -130,11 +130,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(user.uid)
-            .get();
+            .get()
+            .timeout(const Duration(seconds: 8));
         if (doc.exists && doc.data() != null) {
-          final fullName = doc.data()!['name'] as String? ?? "User";
+          final fullName = doc.data()!['name']?.toString().trim() ?? 'User';
           final firstName = fullName.split(' ').first;
-          _updateUserName(firstName);
+          if (firstName.isNotEmpty) {
+            _updateUserName(firstName);
+          }
         }
       }
     } catch (e) {
@@ -365,9 +368,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
         if (actionLabel != null && onActionTap != null)
-          GestureDetector(
-            onTap: onActionTap,
-            child: Padding(
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onActionTap,
+              child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -389,6 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ],
               ),
             ),
+          ),
           ),
       ],
     );
@@ -1234,7 +1240,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   style: GoogleFonts.manrope(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    color: AppTheme.onSurfaceVariant.withValues(alpha: 0.72),
                   ),
                 ),
               ],
