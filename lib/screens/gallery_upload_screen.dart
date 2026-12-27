@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class GalleryUploadScreen extends StatefulWidget {
   final XFile initialImage;
@@ -137,7 +138,9 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
           SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-              child: Column(
+              child: BinnyResponsiveBody(
+                maxWidth: 520,
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ── Floating Header ──
@@ -448,6 +451,7 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
                     ],
                   ),
                 ],
+                ),
               ),
             ),
           ),
@@ -462,55 +466,59 @@ class _GalleryUploadScreenState extends State<GalleryUploadScreen> {
     required bool isPrimary,
     required VoidCallback onPressed,
   }) {
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        height: 56,
-        decoration: BoxDecoration(
-          gradient: isPrimary ? AppTheme.leafGradient : null,
-          color: isPrimary ? null : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: isPrimary
-              ? null
-              : Border.all(
-                  color: AppTheme.primary.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-          boxShadow: isPrimary
-              ? [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.20),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: isPrimary ? Colors.white : AppTheme.primary,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 15,
-                color: isPrimary ? Colors.white : AppTheme.primary,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.1,
+    return Container(
+      height: 56,
+      decoration: BoxDecoration(
+        gradient: isPrimary ? AppTheme.leafGradient : null,
+        color: isPrimary ? null : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: isPrimary
+            ? null
+            : Border.all(
+                color: AppTheme.primary.withValues(alpha: 0.25),
+                width: 1.5,
               ),
-            ),
-          ],
+        boxShadow: isPrimary
+            ? [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.20),
+                  blurRadius: 16,
+                  offset: const Offset(0, 8),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: isPrimary ? Colors.white : AppTheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  color: isPrimary ? Colors.white : AppTheme.primary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.1,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

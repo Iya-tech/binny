@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -19,131 +20,122 @@ class AboutScreen extends StatelessWidget {
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: EdgeInsets.fromLTRB(20, 56 + topPadding + 20, 20, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeroBrand(),
+              child: BinnyResponsiveBody(
+                maxWidth: 560,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeroBrand(),
 
-                  const SizedBox(height: 28),
+                    const SizedBox(height: 28),
 
-                  // ── Mission Statement ──
-                  _buildSection(
-                    icon: Icons.track_changes_rounded,
-                    label: 'Our Mission',
-                    child: Text(
-                      'Binny empowers every Filipino household to segregate waste correctly through AI-powered scanning. By making proper waste disposal accessible and easy, we help communities comply with RA 9003 and move toward a cleaner, greener Philippines.',
-                      style: GoogleFonts.manrope(
-                        fontSize: 14,
-                        height: 1.65,
-                        color: AppTheme.onSurfaceVariant,
+                    // ── Mission Statement ──
+                    _buildSection(
+                      icon: Icons.track_changes_rounded,
+                      label: 'Our Mission',
+                      child: Text(
+                        'Binny empowers every Filipino household to segregate waste correctly through AI-powered scanning. By making proper waste disposal accessible and easy, we help communities comply with RA 9003 and move toward a cleaner, greener Philippines.',
+                        style: GoogleFonts.manrope(
+                          fontSize: 14,
+                          height: 1.65,
+                          color: AppTheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── RA 9003 Card ──
-                  _buildRA9003Card(),
+                    // ── RA 9003 Card ──
+                    _buildRA9003Card(),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── Required Waste Categories ──
-                  _buildSection(
-                    icon: Icons.category_rounded,
-                    label: 'Required Waste Categories',
-                    child: Column(
-                      children: [
-                        _buildCategoryRow(
-                          icon: Icons.compost_rounded,
-                          gradientColors: [
-                            const Color(0xFF1B5E20),
-                            const Color(0xFF388E3C),
-                          ],
-                          title: 'Biodegradable',
-                          description:
-                              'Food scraps, yard waste, and organic matter that naturally decomposes.',
-                        ),
-                        const SizedBox(height: 12),
-                        _buildCategoryRow(
-                          icon: Icons.delete_forever_rounded,
-                          gradientColors: [
-                            const Color(0xFF7F0000),
-                            const Color(0xFFE53935),
-                          ],
-                          title: 'Non-Biodegradable',
-                          description:
-                              'Synthetic materials like plastic bags and styrofoam that persist indefinitely.',
-                        ),
-                        const SizedBox(height: 12),
-                        _buildCategoryRow(
-                          icon: Icons.recycling_rounded,
-                          gradientColors: [
-                            const Color(0xFF0D47A1),
-                            const Color(0xFF1976D2),
-                          ],
-                          title: 'Recyclable',
-                          description:
-                              'Glass, metal, paper, and plastic bottles that can be processed into new products.',
-                        ),
-                        const SizedBox(height: 12),
-                        _buildCategoryRow(
-                          icon: Icons.warning_amber_rounded,
-                          gradientColors: [
-                            const Color(0xFFBF360C),
-                            const Color(0xFFFF6D00),
-                          ],
-                          title: 'Hazardous',
-                          description:
-                              'Batteries, chemicals, and e-waste that require special handling and disposal.',
-                        ),
-                      ],
+                    // ── Required Waste Categories ──
+                    _buildSection(
+                      icon: Icons.category_rounded,
+                      label: 'Required Waste Categories',
+                      child: Column(
+                        children: [
+                          _buildCategoryRow(
+                            icon: Icons.compost_rounded,
+                            gradientColors: AppTheme.bioGradientColors,
+                            title: 'Biodegradable',
+                            description:
+                                'Food scraps, yard waste, and organic matter that naturally decomposes.',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildCategoryRow(
+                            icon: Icons.delete_forever_rounded,
+                            gradientColors: AppTheme.nonBioGradientColors,
+                            title: 'Non-Biodegradable',
+                            description:
+                                'Synthetic materials like plastic bags and styrofoam that persist indefinitely.',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildCategoryRow(
+                            icon: Icons.recycling_rounded,
+                            gradientColors: AppTheme.recyclableGradientColors,
+                            title: 'Recyclable',
+                            description:
+                                'Glass, metal, paper, and plastic bottles that can be processed into new products.',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildCategoryRow(
+                            icon: Icons.warning_amber_rounded,
+                            gradientColors: AppTheme.hazardousGradientColors,
+                            title: 'Hazardous',
+                            description:
+                                'Batteries, chemicals, and e-waste that require special handling and disposal.',
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── How It Works ──
-                  _buildSection(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'How Binny Works',
-                    child: Column(
-                      children: [
-                        _buildHowItWorksStep(
-                          number: '1',
-                          title: 'Point & Scan',
-                          description:
-                              'Open the scanner and photograph any waste item using your camera.',
-                        ),
-                        const SizedBox(height: 14),
-                        _buildHowItWorksStep(
-                          number: '2',
-                          title: 'AI Classification',
-                          description:
-                              'Gemini AI analyzes the image and identifies the waste category in seconds.',
-                        ),
-                        const SizedBox(height: 14),
-                        _buildHowItWorksStep(
-                          number: '3',
-                          title: 'Dispose Correctly',
-                          description:
-                              'Follow the tailored disposal tips to place waste in the right bin.',
-                        ),
-                        const SizedBox(height: 14),
-                        _buildHowItWorksStep(
-                          number: '4',
-                          title: 'Track Your Impact',
-                          description:
-                              'Build your eco score, unlock badges, and watch your contribution grow.',
-                        ),
-                      ],
+                    // ── How It Works ──
+                    _buildSection(
+                      icon: Icons.auto_awesome_rounded,
+                      label: 'How Binny Works',
+                      child: Column(
+                        children: [
+                          _buildHowItWorksStep(
+                            number: '1',
+                            title: 'Point & Scan',
+                            description:
+                                'Open the scanner and photograph any waste item using your camera.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildHowItWorksStep(
+                            number: '2',
+                            title: 'AI Classification',
+                            description:
+                                'Gemini AI analyzes the image and identifies the waste category in seconds.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildHowItWorksStep(
+                            number: '3',
+                            title: 'Dispose Correctly',
+                            description:
+                                'Follow the tailored disposal tips to place waste in the right bin.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildHowItWorksStep(
+                            number: '4',
+                            title: 'Track Your Impact',
+                            description:
+                                'Build your eco score, unlock badges, and watch your contribution grow.',
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── App Info Footer ──
-                  _buildAppInfoCard(),
-                ],
+                    // ── App Info Footer ──
+                    _buildAppInfoCard(),
+                  ],
+                ),
               ),
             ),
           ),

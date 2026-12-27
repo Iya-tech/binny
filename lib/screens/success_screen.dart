@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class SuccessScreen extends StatelessWidget {
   final String email;
@@ -24,7 +25,9 @@ class SuccessScreen extends StatelessWidget {
                   horizontal: 24.0,
                   vertical: 20.0,
                 ),
-                child: ClipRRect(
+                child: BinnyResponsiveBody(
+                  maxWidth: 460,
+                  child: ClipRRect(
                   borderRadius: BorderRadius.circular(32),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
@@ -79,6 +82,7 @@ class SuccessScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
             ),
@@ -236,8 +240,11 @@ class SuccessScreen extends StatelessWidget {
 
   Widget _buildLoginFooter(BuildContext context) {
     return Center(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
         children: [
           Text(
             "Didn't receive the email?",
@@ -247,17 +254,19 @@ class SuccessScreen extends StatelessWidget {
               fontSize: 13,
             ),
           ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Text(
-              'Try again',
-              style: GoogleFonts.manrope(
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
-                color: AppTheme.primary,
-                decoration: TextDecoration.underline,
-                decorationColor: AppTheme.primary,
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: Text(
+                'Try again',
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                  color: AppTheme.primary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppTheme.primary,
+                ),
               ),
             ),
           ),

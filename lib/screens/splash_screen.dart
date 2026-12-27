@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -18,6 +19,8 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _progressAnim;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
+  Timer? _fadeTimer;
+  Timer? _navTimer;
 
   @override
   void initState() {
@@ -26,7 +29,7 @@ class _SplashScreenState extends State<SplashScreen>
     // Progress bar animation
     _progressController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(milliseconds: 2200),
     );
     _progressAnim = CurvedAnimation(
       parent: _progressController,
@@ -36,7 +39,7 @@ class _SplashScreenState extends State<SplashScreen>
     // Fade + slide in animation for brand content
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 700),
     );
     _fadeAnim = CurvedAnimation(parent: _fadeController, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(
@@ -47,39 +50,40 @@ class _SplashScreenState extends State<SplashScreen>
     _progressController.forward();
 
     // Stagger the brand elements appearing
-    Future.delayed(const Duration(milliseconds: 200), () {
+    _fadeTimer = Timer(const Duration(milliseconds: 180), () {
       if (mounted) _fadeController.forward();
     });
 
-    // Navigate after animation
-    Future.delayed(const Duration(seconds: 3), () async {
-      if (mounted) {
-        final prefs = await SharedPreferences.getInstance();
-        final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
+    // Navigate after animation completes
+    _navTimer = Timer(const Duration(milliseconds: 2200), () async {
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
 
-        if (!mounted) return;
+      if (!mounted) return;
 
-        if (!hasConsented) {
-          Navigator.pushReplacementNamed(context, '/privacy');
-          return;
+      if (!hasConsented) {
+        Navigator.pushReplacementNamed(context, '/privacy');
+        return;
+      }
+
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final cached = prefs.getString('cached_user_name');
+        if (cached != null && cached.isNotEmpty) {
+          HomeScreen.cachedName = cached;
         }
-
-        final user = FirebaseAuth.instance.currentUser;
-        if (user != null) {
-          final cached = prefs.getString('cached_user_name');
-          if (cached != null && cached.isNotEmpty) {
-            HomeScreen.cachedName = cached;
-          }
-          Navigator.pushReplacementNamed(context, '/home');
-        } else {
-          Navigator.pushReplacementNamed(context, '/login');
-        }
+        Navigator.pushReplacementNamed(context, '/home');
+      } else {
+        Navigator.pushReplacementNamed(context, '/login');
       }
     });
   }
 
   @override
   void dispose() {
+    _fadeTimer?.cancel();
+    _navTimer?.cancel();
     _progressController.dispose();
     _fadeController.dispose();
     super.dispose();

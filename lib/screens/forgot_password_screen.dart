@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -11,7 +12,6 @@ class ForgotPasswordScreen extends StatefulWidget {
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
-  // Logic Controllers
   final _emailController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
   String? _errorMessage;
@@ -30,19 +30,26 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
+  void _handleBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/login');
+    }
+  }
+
   Future<void> _sendResetLink() async {
     if (_isLoading) return;
     final email = _emailController.text.trim();
 
     if (email.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your email address.');
+      setState(() => _errorMessage = 'Email is required');
       return;
     }
 
-    // Client-side format check before hitting Firebase
     final emailRegex = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$');
     if (!emailRegex.hasMatch(email)) {
-      setState(() => _errorMessage = 'Please enter a valid email address.');
+      setState(() => _errorMessage = 'Please enter a valid email address');
       return;
     }
 
@@ -60,29 +67,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         _isLoading = false;
       });
 
-      // Proceed to global success feedback screen
       Navigator.pushNamed(context, '/reset-success', arguments: email);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       if (e.code == 'invalid-email') {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Please enter a valid email address.';
+          _errorMessage = 'Please enter a valid email address';
         });
       } else if (e.code == 'too-many-requests') {
         setState(() {
           _isLoading = false;
           _errorMessage =
-              'Too many requests. Please wait a few minutes and try again.';
+              'Too many requests. Please wait a few minutes and try again';
         });
       } else if (e.code == 'network-request-failed') {
         setState(() {
           _isLoading = false;
-          _errorMessage =
-              'Network error. Please check your internet connection.';
+          _errorMessage = 'Network error. Please check your connection';
         });
       } else {
-        // Avoid user-enumeration by still navigating to the generic success screen
+        // Avoid account enumeration by routing to generic success confirmation
         setState(() => _isLoading = false);
         Navigator.pushNamed(context, '/reset-success', arguments: email);
       }
@@ -90,7 +95,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'An unexpected error occurred. Please try again.';
+        _errorMessage = 'An unexpected error occurred. Please try again';
       });
     }
   }
@@ -100,108 +105,98 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: AppTheme.surface,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: AppTheme.leafGradient,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.eco, color: Colors.white, size: 16),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Binny',
-              style: AppTheme.headline.copyWith(
-                fontSize: 24,
-                color: AppTheme.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 24),
-
-              // Stylized visual header
-              _buildVisualHero(),
-
-              const SizedBox(height: 16),
-
-              // Instructional Typography
-              _buildInstructionSection(),
-
-              const SizedBox(height: 24),
-
-              // Email Recovery Form
-              _buildEmailField(),
-
-              const SizedBox(height: 16),
-
-              // Recovery Action
-              _buildSubmitButton(),
-
-              const SizedBox(height: 24),
-
-              // Navigation back to Login
-              _buildLoginFooter(),
-            ],
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+          child: BinnyResponsiveBody(
+            maxWidth: 460,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTopHeader(),
+                const SizedBox(height: 36),
+                _buildVisualHero(),
+                const SizedBox(height: 24),
+                _buildInstructionSection(),
+                const SizedBox(height: 28),
+                _buildEmailField(),
+                const SizedBox(height: 22),
+                _buildSubmitButton(),
+                const SizedBox(height: 24),
+                _buildLoginFooter(),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildVisualHero() {
-    return Stack(
-      clipBehavior: Clip.none,
+  Widget _buildTopHeader() {
+    return Row(
       children: [
-        Positioned(
-          top: -24,
-          left: -24,
-          child: Container(
-            width: 96,
-            height: 96,
-            decoration: BoxDecoration(
-              color: const Color(0xFFACF4A4).withValues(alpha: 0.2),
-              shape: BoxShape.circle,
+        Material(
+          color: AppTheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: _handleBack,
+            borderRadius: BorderRadius.circular(12),
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(
+                Icons.arrow_back_rounded,
+                color: AppTheme.primary,
+                size: 20,
+              ),
             ),
           ),
         ),
-        Transform.rotate(
-          angle: -0.05,
-          child: Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              gradient: AppTheme.leafGradient,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primary.withValues(alpha: 0.15),
-                  offset: const Offset(0, 8),
-                  blurRadius: 32,
-                ),
-              ],
-            ),
-            child: const Icon(Icons.eco, color: Colors.white, size: 40),
+        const SizedBox(width: 12),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            gradient: AppTheme.leafGradient,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: const Icon(Icons.eco_rounded, color: Colors.white, size: 19),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          'Binny',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.primary,
+            letterSpacing: -0.8,
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildVisualHero() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: 68,
+        height: 68,
+        decoration: BoxDecoration(
+          color: AppTheme.secondaryContainer.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: AppTheme.primary.withValues(alpha: 0.14),
+            width: 1.5,
+          ),
+        ),
+        child: const Icon(
+          Icons.lock_reset_rounded,
+          color: AppTheme.primary,
+          size: 34,
+        ),
+      ),
     );
   }
 
@@ -209,14 +204,24 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Reset Password', style: AppTheme.headline.copyWith(fontSize: 40)),
-        const SizedBox(height: 16),
         Text(
-          'Enter your registered email to receive a reset link',
-          style: AppTheme.body.copyWith(
-            fontSize: 18,
-            height: 1.4,
+          'Reset Password',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 36,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1.2,
+            color: AppTheme.onSurface,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Enter your registered email address and we will send you a link to reset your password.',
+          style: GoogleFonts.manrope(
+            fontSize: 15,
+            height: 1.55,
             color: AppTheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ],
@@ -225,16 +230,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Widget _buildEmailField() {
     final isFocused = _emailFocus.hasFocus;
+    final hasError = _errorMessage != null;
+    final iconColor = hasError
+        ? AppTheme.error
+        : (isFocused
+              ? AppTheme.primary
+              : AppTheme.onSurfaceVariant.withValues(alpha: 0.45));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Email Address',
-          style: AppTheme.body.copyWith(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: const Color(0xFF1A1C1C),
+          style: GoogleFonts.manrope(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.onSurface,
           ),
         ),
         const SizedBox(height: 8),
@@ -245,24 +256,24 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: _errorMessage != null
-                  ? AppTheme.error.withValues(alpha: 0.6)
+              color: hasError
+                  ? AppTheme.error.withValues(alpha: 0.75)
                   : (isFocused
                         ? AppTheme.primary
-                        : AppTheme.outlineVariant.withValues(alpha: 0.25)),
+                        : AppTheme.outlineVariant.withValues(alpha: 0.35)),
               width: 1.5,
             ),
             boxShadow: [
-              if (isFocused && _errorMessage == null)
+              if (isFocused && !hasError)
                 BoxShadow(
                   color: AppTheme.primary.withValues(alpha: 0.12),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
                 )
-              else if (_errorMessage != null)
+              else if (hasError)
                 BoxShadow(
-                  color: AppTheme.error.withValues(alpha: 0.05),
+                  color: AppTheme.error.withValues(alpha: 0.08),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
@@ -290,52 +301,50 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               fontWeight: FontWeight.w600,
             ),
             decoration: InputDecoration(
-              hintText: 'nature@binny.com',
+              hintText: 'you@example.com',
               hintStyle: GoogleFonts.manrope(
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.40),
                 fontSize: 14,
+              ),
+              prefixIcon: Icon(
+                Icons.mail_outline_rounded,
+                color: iconColor,
+                size: 20,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
               ),
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 18,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Icon(
-                  Icons.mail_outline,
-                  color: _errorMessage != null
-                      ? AppTheme.error
-                      : (isFocused
-                            ? AppTheme.primary
-                            : const Color(0x66000000)),
-                ),
+                horizontal: 16,
+                vertical: 16,
               ),
             ),
           ),
         ),
-        if (_errorMessage != null) _buildErrorFeedback(),
+        if (hasError) _buildErrorFeedback(),
       ],
     );
   }
 
   Widget _buildErrorFeedback() {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, left: 4),
+      padding: const EdgeInsets.only(top: 6, left: 2),
       child: Row(
         children: [
-          Icon(Icons.error_outline, color: AppTheme.error, size: 14),
-          const SizedBox(width: 4),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppTheme.error,
+            size: 14,
+          ),
+          const SizedBox(width: 5),
           Expanded(
             child: Text(
               _errorMessage!,
               style: GoogleFonts.manrope(
                 color: AppTheme.error,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -345,85 +354,111 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget _buildSubmitButton() {
-    return GestureDetector(
-      onTap: _isLoading ? null : _sendResetLink,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 56,
-        decoration: BoxDecoration(
-          gradient: _isLoading
-              ? LinearGradient(
-                  colors: [
-                    AppTheme.primary.withValues(alpha: 0.6),
-                    AppTheme.primaryContainer.withValues(alpha: 0.6),
-                  ],
-                )
-              : AppTheme.leafGradient,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: _isLoading
-              ? []
-              : [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.2),
-                    offset: const Offset(0, 8),
-                    blurRadius: 24,
-                  ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      height: 58,
+      decoration: BoxDecoration(
+        gradient: _isLoading
+            ? LinearGradient(
+                colors: [
+                  AppTheme.primary.withValues(alpha: 0.6),
+                  AppTheme.primaryContainer.withValues(alpha: 0.6),
                 ],
-        ),
-        child: _isLoading
-            ? const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
-                ),
               )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Send Reset Link',
-                    style: GoogleFonts.plusJakartaSans(
+            : AppTheme.leafGradient,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: _isLoading
+            ? []
+            : [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.30),
+                  offset: const Offset(0, 10),
+                  blurRadius: 24,
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _isLoading ? null : _sendResetLink,
+          borderRadius: BorderRadius.circular(18),
+          child: _isLoading
+              ? const Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
                       color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                      strokeWidth: 2.5,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.arrow_forward, color: Colors.white),
-                ],
-              ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Send Reset Link',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
 
   Widget _buildLoginFooter() {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 32.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Remembered your password?',
-              style: AppTheme.body.copyWith(fontSize: 14),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          Text(
+            'Remembered your password?',
+            style: GoogleFonts.manrope(
+              color: AppTheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Log In',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
+          ),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: _handleBack,
+              child: Text(
+                'Login',
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
                   color: AppTheme.primary,
                   decoration: TextDecoration.underline,
+                  decorationColor: AppTheme.primary,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

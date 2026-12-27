@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../models/scan_result.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../services/gamification_service.dart';
 
 class DisposalTipsScreen extends StatefulWidget {
@@ -63,35 +64,38 @@ class _DisposalTipsScreenState extends State<DisposalTipsScreen> {
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: EdgeInsets.fromLTRB(20, 56 + topPadding + 20, 20, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeroHeader(),
+              child: BinnyResponsiveBody(
+                maxWidth: 560,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeroHeader(),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                  // ── Preparation Steps Card ──
-                  if (widget.result.preparationSteps.isNotEmpty) ...[
-                    _buildPreparationCard(),
-                    const SizedBox(height: 16),
-                  ],
+                    // ── Preparation Steps Card ──
+                    if (widget.result.preparationSteps.isNotEmpty) ...[
+                      _buildPreparationCard(),
+                      const SizedBox(height: 16),
+                    ],
 
-                  // ── Secondary Info Cards ──
-                  ...generalTips.map(
-                    (tip) => Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: _buildSecondaryTipCard(tip),
+                    // ── Secondary Info Cards ──
+                    ...generalTips.map(
+                      (tip) => Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: _buildSecondaryTipCard(tip),
+                      ),
                     ),
-                  ),
 
-                  // ── Unified RA 9003 Section ──
-                  _buildLegislationCard(aiNote: aiRa9003Note),
+                    // ── Unified RA 9003 Section ──
+                    _buildLegislationCard(aiNote: aiRa9003Note),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // ── Final Actions ──
-                  _buildFooterActions(context),
-                ],
+                    // ── Final Actions ──
+                    _buildFooterActions(context),
+                  ],
+                ),
               ),
             ),
           ),

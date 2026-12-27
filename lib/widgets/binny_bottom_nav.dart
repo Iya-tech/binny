@@ -33,115 +33,121 @@ class BinnyBottomNav extends StatelessWidget {
           20,
           bottomInset > 0 ? bottomInset + 10 : 22,
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(36),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.92),
-                    Colors.white.withValues(alpha: 0.88),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(36),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0.94),
+                      Colors.white.withValues(alpha: 0.90),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(36),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0D631B).withValues(alpha: 0.12),
+                      blurRadius: 36,
+                      spreadRadius: 0,
+                      offset: const Offset(0, 12),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
                   ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(36),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0D631B).withValues(alpha: 0.10),
-                    blurRadius: 40,
-                    spreadRadius: 0,
-                    offset: const Offset(0, 12),
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildNavItem(
-                    context,
-                    icon: Icons.home_rounded,
-                    label: 'Home',
-                    isActive: activeIndex == 0,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      if (onTap != null) {
-                        onTap!(0);
-                      } else if (activeIndex != 0) {
-                        Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          '/home',
-                          (route) => false,
-                        );
-                      }
-                    },
-                  ),
-                  _buildNavItem(
-                    context,
-                    icon: Icons.document_scanner_rounded,
-                    label: 'Scan',
-                    isActive: activeIndex == 1,
-                    onTap: () async {
-                      HapticFeedback.lightImpact();
-                      if (onTap != null) {
-                        onTap!(1);
-                      } else if (activeIndex != 1) {
-                        await Navigator.pushNamed(context, '/scanner');
-                        if (onReturn != null) {
-                          onReturn!();
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildNavItem(
+                      context,
+                      icon: Icons.home_rounded,
+                      label: 'Home',
+                      isActive: activeIndex == 0,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        if (onTap != null) {
+                          onTap!(0);
+                        } else if (activeIndex != 0) {
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            '/home',
+                            (route) => false,
+                          );
                         }
-                      }
-                    },
-                  ),
-                  _buildNavItem(
-                    context,
-                    icon: Icons.history_rounded,
-                    label: 'History',
-                    isActive: activeIndex == 2,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      if (onTap != null) {
-                        onTap!(2);
-                      } else if (activeIndex != 2) {
-                        Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          '/history',
-                          (route) => false,
-                        );
-                      }
-                    },
-                  ),
-                  _buildNavItem(
-                    context,
-                    icon: Icons.lightbulb_rounded,
-                    label: 'Guide',
-                    isActive: activeIndex == 3,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      if (onTap != null) {
-                        onTap!(3);
-                      } else if (activeIndex != 3) {
-                        Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          '/guide',
-                          (route) => false,
-                        );
-                      }
-                    },
-                  ),
-                ],
+                      },
+                    ),
+                    _buildNavItem(
+                      context,
+                      icon: Icons.document_scanner_rounded,
+                      label: 'Scan',
+                      isActive: activeIndex == 1,
+                      onTap: () async {
+                        HapticFeedback.lightImpact();
+                        if (onTap != null) {
+                          onTap!(1);
+                        } else if (activeIndex != 1) {
+                          await Navigator.pushNamed(context, '/scanner');
+                          if (onReturn != null) {
+                            onReturn!();
+                          }
+                        }
+                      },
+                    ),
+                    _buildNavItem(
+                      context,
+                      icon: Icons.history_rounded,
+                      label: 'History',
+                      isActive: activeIndex == 2,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        if (onTap != null) {
+                          onTap!(2);
+                        } else if (activeIndex != 2) {
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            '/history',
+                            (route) => false,
+                          );
+                        }
+                      },
+                    ),
+                    _buildNavItem(
+                      context,
+                      icon: Icons.lightbulb_rounded,
+                      label: 'Guide',
+                      isActive: activeIndex == 3,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        if (onTap != null) {
+                          onTap!(3);
+                        } else if (activeIndex != 3) {
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            '/guide',
+                            (route) => false,
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -157,10 +163,12 @@ class BinnyBottomNav extends StatelessWidget {
     required bool isActive,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeInOutCubic,
         padding: EdgeInsets.symmetric(
@@ -208,6 +216,7 @@ class BinnyBottomNav extends StatelessWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }

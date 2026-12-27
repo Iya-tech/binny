@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:image/image.dart' as img;
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 import 'gallery_upload_screen.dart';
 import 'gallery_error_screen.dart';
 import '../utils/image_utils.dart';
@@ -564,12 +565,14 @@ class _ScannerScreenState extends State<ScannerScreen>
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 24.0,
-                vertical: 16.0,
-              ),
-              child: Column(
+            child: BinnyResponsiveBody(
+              maxWidth: 460,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24.0,
+                  vertical: 16.0,
+                ),
+                child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -800,6 +803,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -1083,6 +1087,9 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Widget _buildAnalysisOverlay() {
+    final double previewWidth = (MediaQuery.of(context).size.width * 0.85)
+        .clamp(220.0, 340.0);
+
     return Positioned.fill(
       child: Container(
         color: AppTheme.surface,
@@ -1091,16 +1098,15 @@ class _ScannerScreenState extends State<ScannerScreen>
             // ── Scrollable Content ──
             SafeArea(
               child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    const SizedBox(
-                      height: 40,
-                    ), // Reduced space since top bar is gone
-                    if (_lastCapturedPhoto != null)
-                      Container(
-                        width: MediaQuery.of(context).size.width * 0.85,
-                        height:
-                            MediaQuery.of(context).size.width * 0.85 * (4 / 3),
+                child: BinnyResponsiveBody(
+                  maxWidth: 480,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 36),
+                      if (_lastCapturedPhoto != null)
+                        Container(
+                          width: previewWidth,
+                          height: previewWidth * (4 / 3),
                         decoration: BoxDecoration(
                           color: AppTheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(40),
@@ -1223,7 +1229,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                       child: _buildAnalysisBentoCard(),
                     ),
                     const SizedBox(height: 40), // Bottom padding
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

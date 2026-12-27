@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:ui';
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class GalleryErrorScreen extends StatefulWidget {
   final XFile invalidImage;
@@ -60,7 +61,9 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
             top: 24,
             bottom: 32,
           ),
-          child: Column(
+          child: BinnyResponsiveBody(
+            maxWidth: 460,
+            child: Column(
             children: [
               // Error Content Canvas
               _buildErrorCard(),
@@ -138,6 +141,7 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
                 ],
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -145,8 +149,10 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
   }
 
   Widget _buildErrorCard() {
-    return AspectRatio(
-      aspectRatio: 4 / 5,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: AspectRatio(
+        aspectRatio: 4 / 5,
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
@@ -252,6 +258,7 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

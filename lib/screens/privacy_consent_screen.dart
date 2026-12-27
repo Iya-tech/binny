@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 import '../utils/privacy_dialog.dart';
+import '../widgets/responsive_layout.dart';
 
 class PrivacyConsentScreen extends StatefulWidget {
   const PrivacyConsentScreen({super.key});
@@ -31,23 +32,24 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
     }
   }
 
-  Future<void> _agreeAndProceed() async {
-    setState(() => _isLoading = true);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('hasConsentedToPrivacy', true);
-    if (!mounted) return;
-    // If we can pop (e.g., opened from Home Screen or Profile), simply return back.
+  void _handleClose() {
     if (Navigator.canPop(context)) {
       Navigator.pop(context);
     } else {
-      // If the user is already authenticated (e.g. reopened Privacy Settings),
-      // send them home instead of back to the login screen.
       final alreadyLoggedIn = FirebaseAuth.instance.currentUser != null;
       Navigator.pushReplacementNamed(
         context,
         alreadyLoggedIn ? '/home' : '/login',
       );
     }
+  }
+
+  Future<void> _agreeAndProceed() async {
+    setState(() => _isLoading = true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('hasConsentedToPrivacy', true);
+    if (!mounted) return;
+    _handleClose();
   }
 
   @override
@@ -62,211 +64,221 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
     return Scaffold(
       backgroundColor: AppTheme.surface,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+        child: BinnyResponsiveBody(
+          maxWidth: 480,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Top Bar ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.leafGradient,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primary.withValues(alpha: 0.2),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
+              // Top Brand Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.leafGradient,
+                            borderRadius: BorderRadius.circular(11),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.25),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.eco_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.eco,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Binny',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.primary,
-                          letterSpacing: -0.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_alreadyConsented && Navigator.canPop(context))
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceContainerHigh,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          color: Color(0xFF40493D),
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 32),
-
-              // ── Editorial Header ──
-              Text(
-                'Data Privacy',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 36,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1.0,
-                  color: AppTheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Your trust is our most valuable asset. We build Binny with a privacy-first mindset, ensuring your environmental impact data stays yours.',
-                style: GoogleFonts.manrope(
-                  fontSize: 15,
-                  color: AppTheme.onSurfaceVariant,
-                  height: 1.6,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // ── Card 1: Your Safe Digital Bin ──
-              _buildBentoCard(
-                icon: Icons.cloud_done_outlined,
-                title: 'Your Safe Digital Bin',
-                body:
-                    'Your photos are kept in a secure digital vault that only you can open.',
-                iconBg: const Color(0xFFACF4A4).withValues(alpha: 0.35),
-                iconColor: const Color(0xFF0D631B),
-              ),
-              const SizedBox(height: 14),
-
-              // ── Card 2: Total Privacy ──
-              _buildBentoCard(
-                icon: Icons.enhanced_encryption_outlined,
-                title: 'Total Privacy',
-                body:
-                    'We use high-tech locks to scramble your info so no one else can read it.',
-                iconBg: const Color(0xFFFFF8E1),
-                iconColor: const Color(0xFFF57F17),
-              ),
-              const SizedBox(height: 14),
-
-              // ── Card 3: Easy Delete ──
-              _buildBentoCard(
-                icon: Icons.delete_forever_outlined,
-                title: 'Easy Delete',
-                body:
-                    "You're in charge. You can wipe your history or account whenever you want with just a tap.",
-                iconBg: const Color(0xFFFFEBEE),
-                iconColor: const Color(0xFFB71C1C),
-              ),
-
-              const SizedBox(height: 32),
-
-              // ── I Agree Button (first launch only) ──
-              if (!_alreadyConsented) ...[
-                GestureDetector(
-                  onTap: _agreeAndProceed,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    decoration: BoxDecoration(
-                      gradient: AppTheme.leafGradient,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primary.withValues(alpha: 0.30),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Binny',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primary,
+                            letterSpacing: -0.8,
+                          ),
                         ),
                       ],
                     ),
-                    child: Center(
-                      child: Text(
-                        'I Agree & Continue',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                    if (_alreadyConsented)
+                      Tooltip(
+                        message: 'Close',
+                        child: Material(
+                          color: AppTheme.surfaceContainerHigh,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _handleClose,
+                            child: const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: AppTheme.onSurfaceVariant,
+                                size: 18,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
+                  ],
+                ),
+              ),
+
+              // Scrollable Privacy Overview Cards
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Data Privacy',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.0,
+                          color: AppTheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Your trust matters. Binny is built with a privacy-first mindset so your environmental impact data stays under your control.',
+                        style: GoogleFonts.manrope(
+                          fontSize: 14,
+                          color: AppTheme.onSurfaceVariant,
+                          height: 1.55,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      _buildBentoCard(
+                        icon: Icons.cloud_done_outlined,
+                        title: 'Your Safe Digital Bin',
+                        body:
+                            'Your scan history and photos stay private to your account and are never shared publicly.',
+                        iconBg: const Color(0xFFACF4A4).withValues(alpha: 0.40),
+                        iconColor: const Color(0xFF0D631B),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildBentoCard(
+                        icon: Icons.enhanced_encryption_outlined,
+                        title: 'Total Privacy',
+                        body:
+                            'We use encrypted connections and Firebase Authentication to keep your personal details secure.',
+                        iconBg: const Color(0xFFFFF8E1),
+                        iconColor: const Color(0xFFF57F17),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildBentoCard(
+                        icon: Icons.delete_forever_outlined,
+                        title: 'Easy Delete',
+                        body:
+                            "You're in charge. Wipe your scan history or delete your account whenever you want in Settings.",
+                        iconBg: const Color(0xFFFFEBEE),
+                        iconColor: const Color(0xFFB71C1C),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Pinned Bottom Action Bar (never clipped below the fold)
+              Container(
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  border: Border(
+                    top: BorderSide(
+                      color: AppTheme.outlineVariant.withValues(alpha: 0.25),
+                      width: 1,
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
-              ],
-
-              // ── Highlighted "Read Full Policy" Link ──
-              Center(
-                child: GestureDetector(
-                  onTap: () => PrivacyUtils.showFullPolicy(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppTheme.primary.withValues(alpha: 0.20),
-                        width: 1.5,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_alreadyConsented) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.leafGradient,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.28),
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: _agreeAndProceed,
+                              borderRadius: BorderRadius.circular(16),
+                              child: Center(
+                                child: Text(
+                                  'I Agree & Continue',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
+                      const SizedBox(height: 12),
+                    ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => PrivacyUtils.showFullPolicy(context),
+                        icon: const Icon(
                           Icons.description_outlined,
                           color: AppTheme.primary,
                           size: 16,
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Read the full Privacy Policy & Terms',
+                        label: Text(
+                          'Read Full Privacy Policy & Terms',
                           style: GoogleFonts.manrope(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.primary,
                           ),
-                          textAlign: TextAlign.center,
                         ),
-                      ],
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 13,
+                          ),
+                          backgroundColor: AppTheme.primary.withValues(
+                            alpha: 0.05,
+                          ),
+                          side: BorderSide(
+                            color: AppTheme.primary.withValues(alpha: 0.22),
+                            width: 1.2,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
-
-              // ── Decorative Shield ──
-              const SizedBox(height: 40),
-              Center(
-                child: Opacity(
-                  opacity: 0.08,
-                  child: const Icon(
-                    Icons.shield,
-                    size: 72,
-                    color: AppTheme.primary,
-                  ),
+                  ],
                 ),
               ),
             ],
@@ -285,18 +297,18 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: const Color(0xFFA3F69C).withValues(alpha: 0.25),
-          width: 1.5,
+          color: AppTheme.outlineVariant.withValues(alpha: 0.30),
+          width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF40493D).withValues(alpha: 0.03),
-            blurRadius: 20,
+            color: const Color(0xFF40493D).withValues(alpha: 0.04),
+            blurRadius: 16,
             offset: const Offset(0, 4),
           ),
         ],
@@ -305,15 +317,15 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: iconBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(13),
             ),
             child: Icon(icon, color: iconColor, size: 22),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,19 +333,19 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
                 Text(
                   title,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.onSurface,
-                    letterSpacing: -0.3,
+                    letterSpacing: -0.2,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   body,
                   style: GoogleFonts.manrope(
                     fontSize: 13,
                     color: AppTheme.onSurfaceVariant,
-                    height: 1.5,
+                    height: 1.48,
                     fontWeight: FontWeight.w500,
                   ),
                 ),

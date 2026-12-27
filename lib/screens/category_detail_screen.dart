@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/gamification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
   final String title;
@@ -73,144 +74,151 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: EdgeInsets.fromLTRB(20, 56 + topPadding + 20, 20, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeroHeader(),
+              child: BinnyResponsiveBody(
+                maxWidth: 560,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeroHeader(),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                  // Common Examples
-                  _buildSection(
-                    label: 'Common Examples',
-                    icon: Icons.category_rounded,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: examples
-                          .map(
-                            (e) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: color.withValues(alpha: 0.20),
+                    // Common Examples
+                    _buildSection(
+                      label: 'Common Examples',
+                      icon: Icons.category_rounded,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: examples
+                            .map(
+                              (e) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: color.withValues(alpha: 0.20),
+                                  ),
+                                ),
+                                child: Text(
+                                  e,
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: color,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                e,
-                                style: GoogleFonts.manrope(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: color,
+                            )
+                            .toList(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Disposal Steps
+                    _buildSection(
+                      label: 'How to Dispose',
+                      icon: Icons.assignment_turned_in_rounded,
+                      child: Column(
+                        children: disposalSteps
+                            .asMap()
+                            .entries
+                            .map(
+                              (entry) => Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: _gradientColors,
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: color.withValues(
+                                              alpha: 0.30,
+                                            ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          '${entry.key + 1}',
+                                          style: GoogleFonts.manrope(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 4.0,
+                                        ),
+                                        child: Text(
+                                          entry.value,
+                                          style: GoogleFonts.manrope(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.5,
+                                            color: AppTheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                          )
-                          .toList(),
+                            )
+                            .toList(),
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // Disposal Steps
-                  _buildSection(
-                    label: 'How to Dispose',
-                    icon: Icons.assignment_turned_in_rounded,
-                    child: Column(
-                      children: disposalSteps
-                          .asMap()
-                          .entries
-                          .map(
-                            (entry) => Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: _gradientColors,
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                      ),
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: color.withValues(alpha: 0.30),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        '${entry.key + 1}',
-                                        style: GoogleFonts.manrope(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 4.0),
-                                      child: Text(
-                                        entry.value,
-                                        style: GoogleFonts.manrope(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.5,
-                                          color: AppTheme.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                          .toList(),
+                    // Do This / Avoid This — stacked vertically for overflow safety
+                    _buildTipBox(
+                      label: 'Do This ✓',
+                      text: doThis,
+                      bgColor: const Color(0xFFE8F5E9),
+                      textColor: const Color(0xFF1B5E20),
+                      borderColor: const Color(0xFFA5D6A7),
+                      icon: Icons.check_circle_rounded,
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 12),
 
-                  // Do This / Avoid This — stacked vertically for overflow safety
-                  _buildTipBox(
-                    label: 'Do This ✓',
-                    text: doThis,
-                    bgColor: const Color(0xFFE8F5E9),
-                    textColor: const Color(0xFF1B5E20),
-                    borderColor: const Color(0xFFA5D6A7),
-                    icon: Icons.check_circle_rounded,
-                  ),
+                    _buildTipBox(
+                      label: 'Avoid This ✗',
+                      text: avoidThis,
+                      bgColor: const Color(0xFFFFEBEE),
+                      textColor: const Color(0xFFB71C1C),
+                      borderColor: const Color(0xFFFFCDD2),
+                      icon: Icons.cancel_rounded,
+                    ),
 
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-                  _buildTipBox(
-                    label: 'Avoid This ✗',
-                    text: avoidThis,
-                    bgColor: const Color(0xFFFFEBEE),
-                    textColor: const Color(0xFFB71C1C),
-                    borderColor: const Color(0xFFFFCDD2),
-                    icon: Icons.cancel_rounded,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // RA 9003 Reference
-                  _buildRA9003Section(context),
-                ],
+                    // RA 9003 Reference
+                    _buildRA9003Section(context),
+                  ],
+                ),
               ),
             ),
           ),

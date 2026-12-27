@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,15 +15,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // Input Controllers
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  // Focus Nodes for glowing input states
   final FocusNode _emailFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
 
-  // UI State
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _emailError;
@@ -64,35 +62,35 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    setState(() {
-      _emailError = null;
-      _passwordError = null;
-    });
-
-    bool hasError = false;
+    String? emailError;
+    String? passwordError;
 
     if (email.isEmpty) {
-      _emailError = 'Email is required';
-      hasError = true;
+      emailError = 'Email is required';
     } else {
-      final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$');
+      final emailRegex = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$');
       if (!emailRegex.hasMatch(email)) {
-        _emailError = 'Please enter a valid email address';
-        hasError = true;
+        emailError = 'Please enter a valid email address';
       }
     }
 
     if (password.isEmpty) {
-      _passwordError = 'Password is required';
-      hasError = true;
+      passwordError = 'Password is required';
     }
 
-    if (hasError) {
-      setState(() {});
+    if (emailError != null || passwordError != null) {
+      setState(() {
+        _emailError = emailError;
+        _passwordError = passwordError;
+      });
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _emailError = null;
+      _passwordError = null;
+      _isLoading = true;
+    });
 
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -109,10 +107,10 @@ class _LoginScreenState extends State<LoginScreen> {
               .get();
           if (doc.exists && doc.data() != null) {
             final fullName = doc.data()!['name'] as String? ?? "User";
-            final firstName = fullName.split(' ').first;
-            HomeScreen.cachedName = firstName;
+            final firstName = fullName.trim().split(' ').first;
+            HomeScreen.cachedName = firstName.isNotEmpty ? firstName : "User";
             final prefs = await SharedPreferences.getInstance();
-            await prefs.setString('cached_user_name', firstName);
+            await prefs.setString('cached_user_name', HomeScreen.cachedName);
           }
         } catch (e) {
           debugPrint("Failed to pre-fetch and cache name on login: $e");
@@ -131,6 +129,8 @@ class _LoginScreenState extends State<LoginScreen> {
             e.code == 'invalid-credential') {
           _emailError = 'Invalid email or password';
           _passwordError = 'Invalid email or password';
+        } else if (e.code == 'too-many-requests') {
+          _showError('Too many attempts. Please wait a moment and try again.');
         } else {
           debugPrint('Login error [${e.code}]: ${e.message}');
           _showError('Login failed. Please try again.');
@@ -152,7 +152,6 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: AppTheme.surface,
       body: Stack(
         children: [
-          // Static background decorations — won't shift with keyboard
           Positioned(
             top: 0,
             left: 0,
@@ -160,8 +159,6 @@ class _LoginScreenState extends State<LoginScreen> {
             height: screenHeight,
             child: _buildBackgroundDecor(),
           ),
-
-          // Scrollable content
           SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -169,34 +166,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 horizontal: 24.0,
                 vertical: 20.0,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Brand Header
-                  _buildHeader(),
-
-                  const SizedBox(height: 36),
-
-                  // Primary Headlines
-                  _buildWelcomeText(),
-
-                  const SizedBox(height: 32),
-
-                  // Authentication Form
-                  _buildLoginForm(),
-
-                  const SizedBox(height: 28),
-
-                  // Primary Login Action
-                  _buildLoginButton(),
-
-                  const SizedBox(height: 20),
-
-                  // Navigation to Registration
-                  _buildRegisterFooter(),
-
-                  const SizedBox(height: 24),
-                ],
+              child: BinnyResponsiveBody(
+                maxWidth: 460,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(),
+                    const SizedBox(height: 36),
+                    _buildWelcomeText(),
+                    const SizedBox(height: 32),
+                    _buildLoginForm(),
+                    const SizedBox(height: 28),
+                    _buildLoginButton(),
+                    const SizedBox(height: 20),
+                    _buildRegisterFooter(),
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
             ),
           ),
@@ -206,45 +192,35 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildBackgroundDecor() {
-    return Stack(
-      children: [
-        Positioned(
-          top: -80,
-          right: -80,
-          child: Container(
-            width: 240,
-            height: 240,
-            decoration: BoxDecoration(
-              color: AppTheme.secondaryContainer.withValues(alpha: 0.35),
-              shape: BoxShape.circle,
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned(
+            top: -110,
+            right: -110,
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                color: AppTheme.secondaryContainer.withValues(alpha: 0.28),
+                shape: BoxShape.circle,
+              ),
             ),
           ),
-        ),
-        Positioned(
-          bottom: -100,
-          left: -100,
-          child: Container(
-            width: 300,
-            height: 300,
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.06),
-              shape: BoxShape.circle,
+          Positioned(
+            bottom: -140,
+            left: -140,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.045),
+                shape: BoxShape.circle,
+              ),
             ),
           ),
-        ),
-        Positioned(
-          top: 200,
-          left: -50,
-          child: Container(
-            width: 150,
-            height: 150,
-            decoration: BoxDecoration(
-              color: AppTheme.secondaryContainer.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -271,7 +247,7 @@ class _LoginScreenState extends State<LoginScreen> {
         Text(
           'Binny',
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 26,
+            fontSize: 24,
             fontWeight: FontWeight.w800,
             color: AppTheme.primary,
             letterSpacing: -1.0,
@@ -288,7 +264,7 @@ class _LoginScreenState extends State<LoginScreen> {
         Text(
           'Welcome\nback!',
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 44,
+            fontSize: 42,
             fontWeight: FontWeight.w800,
             height: 1.1,
             color: AppTheme.onSurface,
@@ -312,15 +288,14 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Email Field
         _buildLabel('Email Address'),
         const SizedBox(height: 8),
         _buildTextField(
           controller: _emailController,
           focusNode: _emailFocus,
-          hintText: 'name@example.com',
+          hintText: 'you@example.com',
           errorText: _emailError,
-          suffixIcon: Icons.mail_outline_rounded,
+          prefixIcon: Icons.mail_outline_rounded,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           onChanged: (_) {
@@ -328,24 +303,24 @@ class _LoginScreenState extends State<LoginScreen> {
           },
           onSubmitted: (_) => _passwordFocus.requestFocus(),
         ),
-
         const SizedBox(height: 20),
-
-        // Password Field with Forgot Password Link
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _buildLabel('Password'),
-            GestureDetector(
-              onTap: () => Navigator.pushNamed(context, '/forgot-password'),
-              child: Text(
-                'Forgot Password?',
-                style: GoogleFonts.manrope(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: AppTheme.primary,
-                  decoration: TextDecoration.underline,
-                  decorationColor: AppTheme.primary,
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () => Navigator.pushNamed(context, '/forgot-password'),
+                child: Text(
+                  'Forgot Password?',
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: AppTheme.primary,
+                    decoration: TextDecoration.underline,
+                    decorationColor: AppTheme.primary,
+                  ),
                 ),
               ),
             ),
@@ -373,13 +348,19 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusNode? focusNode,
     required String hintText,
     String? errorText,
-    required IconData suffixIcon,
+    required IconData prefixIcon,
     TextInputType? keyboardType,
     TextInputAction? textInputAction,
     ValueChanged<String>? onChanged,
     ValueChanged<String>? onSubmitted,
   }) {
     final isFocused = focusNode?.hasFocus ?? false;
+    final hasError = errorText != null;
+    final iconColor = hasError
+        ? AppTheme.error
+        : (isFocused
+              ? AppTheme.primary
+              : AppTheme.onSurfaceVariant.withValues(alpha: 0.45));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -391,24 +372,24 @@ class _LoginScreenState extends State<LoginScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: errorText != null
-                  ? AppTheme.error.withValues(alpha: 0.6)
+              color: hasError
+                  ? AppTheme.error.withValues(alpha: 0.75)
                   : (isFocused
                         ? AppTheme.primary
-                        : AppTheme.outlineVariant.withValues(alpha: 0.30)),
+                        : AppTheme.outlineVariant.withValues(alpha: 0.35)),
               width: 1.5,
             ),
             boxShadow: [
-              if (isFocused && errorText == null)
+              if (isFocused && !hasError)
                 BoxShadow(
                   color: AppTheme.primary.withValues(alpha: 0.12),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
                 )
-              else if (errorText != null)
+              else if (hasError)
                 BoxShadow(
-                  color: AppTheme.error.withValues(alpha: 0.05),
+                  color: AppTheme.error.withValues(alpha: 0.08),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
@@ -439,13 +420,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.40),
                 fontSize: 14,
               ),
-              suffixIcon: Icon(
-                suffixIcon,
-                color: isFocused
-                    ? AppTheme.primary
-                    : AppTheme.onSurfaceVariant.withValues(alpha: 0.40),
-                size: 20,
-              ),
+              prefixIcon: Icon(prefixIcon, color: iconColor, size: 20),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
@@ -457,7 +432,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
-        if (errorText != null) ...[
+        if (hasError) ...[
           const SizedBox(height: 6),
           Row(
             children: [
@@ -466,13 +441,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: AppTheme.error,
                 size: 14,
               ),
-              const SizedBox(width: 4),
-              Text(
-                errorText,
-                style: GoogleFonts.manrope(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.error,
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  errorText,
+                  style: GoogleFonts.manrope(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.error,
+                  ),
                 ),
               ),
             ],
@@ -484,6 +461,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildPasswordField() {
     final isFocused = _passwordFocus.hasFocus;
+    final hasError = _passwordError != null;
+    final iconColor = hasError
+        ? AppTheme.error
+        : (isFocused
+              ? AppTheme.primary
+              : AppTheme.onSurfaceVariant.withValues(alpha: 0.45));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,24 +478,24 @@ class _LoginScreenState extends State<LoginScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: _passwordError != null
-                  ? AppTheme.error.withValues(alpha: 0.6)
+              color: hasError
+                  ? AppTheme.error.withValues(alpha: 0.75)
                   : (isFocused
                         ? AppTheme.primary
-                        : AppTheme.outlineVariant.withValues(alpha: 0.30)),
+                        : AppTheme.outlineVariant.withValues(alpha: 0.35)),
               width: 1.5,
             ),
             boxShadow: [
-              if (isFocused && _passwordError == null)
+              if (isFocused && !hasError)
                 BoxShadow(
                   color: AppTheme.primary.withValues(alpha: 0.12),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
                 )
-              else if (_passwordError != null)
+              else if (hasError)
                 BoxShadow(
-                  color: AppTheme.error.withValues(alpha: 0.05),
+                  color: AppTheme.error.withValues(alpha: 0.08),
                   blurRadius: 10,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
@@ -547,14 +530,17 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.40),
                 fontSize: 14,
               ),
+              prefixIcon: Icon(
+                Icons.lock_outline_rounded,
+                color: iconColor,
+                size: 20,
+              ),
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
-                  color: isFocused
-                      ? AppTheme.primary
-                      : AppTheme.onSurfaceVariant.withValues(alpha: 0.50),
+                  color: iconColor,
                   size: 20,
                 ),
                 onPressed: () =>
@@ -571,7 +557,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
-        if (_passwordError != null) ...[
+        if (hasError) ...[
           const SizedBox(height: 6),
           Row(
             children: [
@@ -580,13 +566,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: AppTheme.error,
                 size: 14,
               ),
-              const SizedBox(width: 4),
-              Text(
-                _passwordError!,
-                style: GoogleFonts.manrope(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.error,
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  _passwordError!,
+                  style: GoogleFonts.manrope(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.error,
+                  ),
                 ),
               ),
             ],
@@ -597,78 +585,85 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildLoginButton() {
-    return GestureDetector(
-      onTap: _isLoading ? null : _login,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 58,
-        decoration: BoxDecoration(
-          gradient: _isLoading
-              ? LinearGradient(
-                  colors: [
-                    AppTheme.primary.withValues(alpha: 0.6),
-                    AppTheme.primaryContainer.withValues(alpha: 0.6),
-                  ],
-                )
-              : AppTheme.leafGradient,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: _isLoading
-              ? []
-              : [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.35),
-                    offset: const Offset(0, 10),
-                    blurRadius: 24,
-                  ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      height: 58,
+      decoration: BoxDecoration(
+        gradient: _isLoading
+            ? LinearGradient(
+                colors: [
+                  AppTheme.primary.withValues(alpha: 0.6),
+                  AppTheme.primaryContainer.withValues(alpha: 0.6),
                 ],
-        ),
-        child: _isLoading
-            ? const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
-                ),
               )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Login',
-                    style: GoogleFonts.plusJakartaSans(
+            : AppTheme.leafGradient,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: _isLoading
+            ? []
+            : [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.35),
+                  offset: const Offset(0, 10),
+                  blurRadius: 24,
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _isLoading ? null : _login,
+          borderRadius: BorderRadius.circular(18),
+          child: _isLoading
+              ? const Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
                       color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
+                      strokeWidth: 2.5,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.20),
-                      shape: BoxShape.circle,
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Login',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Colors.white,
-                      size: 16,
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+        ),
       ),
     );
   }
 
   Widget _buildRegisterFooter() {
     return Center(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
         children: [
           Text(
             'No account yet?',
@@ -678,17 +673,19 @@ class _LoginScreenState extends State<LoginScreen> {
               fontSize: 14,
             ),
           ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () => Navigator.pushNamed(context, '/register'),
-            child: Text(
-              'Register',
-              style: GoogleFonts.manrope(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: AppTheme.primary,
-                decoration: TextDecoration.underline,
-                decorationColor: AppTheme.primary,
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => Navigator.pushNamed(context, '/register'),
+              child: Text(
+                'Register',
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: AppTheme.primary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppTheme.primary,
+                ),
               ),
             ),
           ),

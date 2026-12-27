@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../services/history_service.dart';
 import '../services/gamification_service.dart';
 import 'home_screen.dart';
@@ -105,6 +106,96 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? const Center(
                     child: CircularProgressIndicator(color: AppTheme.primary),
                   )
+                : _auth.currentUser == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: BinnyResponsiveBody(
+                        maxWidth: 420,
+                        child: Container(
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(28),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 24,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.secondaryContainer.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.person_outline_rounded,
+                                  color: AppTheme.primary,
+                                  size: 32,
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Text(
+                                'Sign in required',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Please log in to view your eco-progress, badges, and account settings.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.manrope(
+                                  fontSize: 14,
+                                  color: AppTheme.onSurfaceVariant,
+                                  height: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 52,
+                                child: ElevatedButton(
+                                  onPressed: () =>
+                                      Navigator.pushNamedAndRemoveUntil(
+                                        context,
+                                        '/login',
+                                        (route) => false,
+                                      ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.primary,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Go to Login',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
                 : RefreshIndicator(
                     color: AppTheme.primary,
                     backgroundColor: Colors.white,
@@ -120,42 +211,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         24,
                         40,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Profile Header Card
-                          _buildProfileHeaderCard(),
+                      child: BinnyResponsiveBody(
+                        maxWidth: 560,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Profile Header Card
+                            _buildProfileHeaderCard(),
 
-                          const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                          // Gamified Eco-Impact Progress Card (grid)
-                          _buildEcoImpactCard(),
+                            // Gamified Eco-Impact Progress Card (grid)
+                            _buildEcoImpactCard(),
 
-                          const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                          // Section Label
-                          _buildSectionHeader("Account Information"),
+                            // Section Label
+                            _buildSectionHeader("Account Information"),
 
-                          const SizedBox(height: 12),
+                            const SizedBox(height: 12),
 
-                          // Info Group Bento Card
-                          _buildInfoGroup(),
+                            // Info Group Bento Card
+                            _buildInfoGroup(),
 
-                          const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                          // Section Label
-                          _buildSectionHeader("System & Preferences"),
+                            // Section Label
+                            _buildSectionHeader("System & Preferences"),
 
-                          const SizedBox(height: 12),
+                            const SizedBox(height: 12),
 
-                          // Settings Group Bento Card
-                          _buildSettingsGroup(),
+                            // Settings Group Bento Card
+                            _buildSettingsGroup(),
 
-                          const SizedBox(height: 32),
+                            const SizedBox(height: 32),
 
-                          // Danger Zone Controls
-                          _buildDangerZone(),
-                        ],
+                            // Danger Zone Controls
+                            _buildDangerZone(),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -536,8 +630,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final progressPercent = (badge.currentProgress / badge.targetProgress)
             .clamp(0.0, 1.0);
 
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(36),
+              ),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: Container(
@@ -807,6 +906,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
+        ),
+        ),
         );
       },
     );

@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_bottom_nav.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../services/history_service.dart';
 import 'category_detail_screen.dart';
 
@@ -185,22 +186,25 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
                 20,
                 56 + topPadding + 20,
                 20,
-                100 + bottomPadding + 20,
+                104 + bottomPadding + 20,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildGuideHeader(),
-                  const SizedBox(height: 20),
-                  ..._categories.map(
-                    (cat) => Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: _buildCategoryCard(context, cat),
+              child: BinnyResponsiveBody(
+                maxWidth: 560,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildGuideHeader(),
+                    const SizedBox(height: 20),
+                    ..._categories.map(
+                      (cat) => Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: _buildCategoryCard(context, cat),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildRA9003Banner(context),
-                ],
+                    const SizedBox(height: 8),
+                    _buildRA9003Banner(context),
+                  ],
+                ),
               ),
             ),
           ),
@@ -456,84 +460,88 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
   }
 
   Widget _buildRA9003Banner(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Navigator.pushNamed(context, '/about'),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0A5215), Color(0xFF1B7A28)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.primary.withValues(alpha: 0.30),
-              blurRadius: 24,
-              offset: const Offset(0, 12),
-            ),
-          ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0A5215), Color(0xFF1B7A28)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.30),
-                    width: 1.5,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primary.withValues(alpha: 0.30),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(28),
+          onTap: () => Navigator.pushNamed(context, '/about'),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.30),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.gavel_rounded,
+                    color: Colors.white,
+                    size: 26,
                   ),
                 ),
-                child: const Icon(
-                  Icons.gavel_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Learn RA 9003',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Learn RA 9003',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Philippine Ecological Solid Waste Management Act',
-                      style: GoogleFonts.manrope(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.80),
-                        height: 1.4,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Philippine Ecological Solid Waste Management Act',
+                        style: GoogleFonts.manrope(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.80),
+                          height: 1.4,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: Colors.white,
-                  size: 16,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

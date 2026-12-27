@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../models/scan_result.dart';
 import '../widgets/binny_bottom_nav.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../utils/image_utils.dart';
 import '../services/history_service.dart';
 import '../services/gamification_service.dart';
@@ -403,36 +404,39 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             top: false,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(24, 56 + topPadding + 16, 24, 120),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildHeroImage(context, dateStr, timeStr),
+              child: BinnyResponsiveBody(
+                maxWidth: 560,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeroImage(context, dateStr, timeStr),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── Classification Bento Card ──
-                  _buildClassificationCard(),
+                    // ── Classification Bento Card ──
+                    _buildClassificationCard(),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // ── Detail Grid (Date & Time) ──
-                  _buildDetailGrid(dateStr, timeStr),
+                    // ── Detail Grid (Date & Time) ──
+                    _buildDetailGrid(dateStr, timeStr),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // ── Action Buttons ──
-                  _buildActionButtons(context),
+                    // ── Action Buttons ──
+                    _buildActionButtons(context),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // ── Scan Feedback ──
-                  _buildFeedbackSection(),
+                    // ── Scan Feedback ──
+                    _buildFeedbackSection(),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // ── Pro Tip Card ──
-                  _buildProTipCard(),
-                ],
+                    // ── Pro Tip Card ──
+                    _buildProTipCard(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -528,7 +532,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         ),
       );
     }
-    if (kIsWeb || path.startsWith('http')) {
+    if (kIsWeb || path.startsWith('http') || path.startsWith('blob:')) {
       return Image.network(
         path,
         fit: BoxFit.cover,
@@ -885,55 +889,59 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     required bool isPrimary,
     required VoidCallback onPressed,
   }) {
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        height: 60,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          gradient: isPrimary ? AppTheme.leafGradient : null,
-          color: isPrimary ? null : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: isPrimary
-              ? null
-              : Border.all(
-                  color: AppTheme.outlineVariant.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-          boxShadow: isPrimary
-              ? [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.30),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: isPrimary ? Colors.white : AppTheme.primary,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: GoogleFonts.manrope(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: isPrimary ? Colors.white : AppTheme.onSurface,
+    return Container(
+      height: 60,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: isPrimary ? AppTheme.leafGradient : null,
+        color: isPrimary ? null : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: isPrimary
+            ? null
+            : Border.all(
+                color: AppTheme.outlineVariant.withValues(alpha: 0.25),
+                width: 1.5,
               ),
-            ),
-          ],
+        boxShadow: isPrimary
+            ? [
+                BoxShadow(
+                  color: AppTheme.primary.withValues(alpha: 0.30),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: isPrimary ? Colors.white : AppTheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: GoogleFonts.manrope(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: isPrimary ? Colors.white : AppTheme.onSurface,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

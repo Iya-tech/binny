@@ -51,57 +51,66 @@ class BinnyTopBar extends StatelessWidget {
                 ),
               ),
             ),
-            child: Row(
-              children: [
-                // Leading navigation action
-                if (leading != null)
-                  leading!
-                else if (Navigator.of(context).canPop() && !forceHideBackButton)
-                  _buildBackButton(context, colorTheme)
-                else
-                  const SizedBox(width: 8),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Row(
+                  children: [
+                    // Leading navigation action
+                    if (leading != null)
+                      leading!
+                    else if (Navigator.of(context).canPop() &&
+                        !forceHideBackButton)
+                      _buildBackButton(context, colorTheme)
+                    else
+                      const SizedBox(width: 8),
 
-                // Center/Left title area
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      children: [
-                        if (showLogo) ...[
-                          _buildLogo(colorTheme),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Binny',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: colorTheme,
-                              letterSpacing: -1.2,
-                              height: 1.0,
-                            ),
-                          ),
-                        ] else if (title != null)
-                          Expanded(child: title!)
-                        else if (titleText != null)
-                          Text(
-                            titleText!,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: colorTheme,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                      ],
+                    // Center/Left title area
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          children: [
+                            if (showLogo) ...[
+                              _buildLogo(colorTheme),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Binny',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: colorTheme,
+                                  letterSpacing: -1.2,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ] else if (title != null)
+                              Expanded(child: title!)
+                            else if (titleText != null)
+                              Flexible(
+                                child: Text(
+                                  titleText!,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    color: colorTheme,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+
+                    // Right-aligned actions row
+                    if (actions != null) ...actions!,
+
+                    const SizedBox(width: 4),
+                  ],
                 ),
-
-                // Right-aligned actions row
-                if (actions != null) ...actions!,
-
-                const SizedBox(width: 4),
-              ],
+              ),
             ),
           ),
         ),

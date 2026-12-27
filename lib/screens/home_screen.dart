@@ -10,6 +10,7 @@ import '../models/scan_result.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_bottom_nav.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../services/history_service.dart';
 import '../services/gamification_service.dart';
 import 'scan_result_screen.dart';
@@ -221,63 +222,66 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       20,
                       104 + bottomPadding + 20,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Personalized Greeting Section
-                        _buildGreeting(),
+                    child: BinnyResponsiveBody(
+                      maxWidth: 560,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Personalized Greeting Section
+                          _buildGreeting(),
 
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 16),
 
-                        // Mini Level & XP Progress Card
-                        _buildMiniLevelCard(),
+                          // Mini Level & XP Progress Card
+                          _buildMiniLevelCard(),
 
-                        const SizedBox(height: 14),
-
-                        _buildHeroCard(),
-
-                        const SizedBox(height: 16),
-
-                        // Secondary Navigation Grid (History & Guide)
-                        _buildActionGrid(context),
-
-                        if (_recentScans.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          _buildSectionHeader(
-                            'Recent Scans',
-                            actionLabel: 'View all',
-                            onActionTap: () => _navigateToTab(2),
-                          ),
                           const SizedBox(height: 14),
-                          _buildRecentScansSection(),
+
+                          _buildHeroCard(),
+
+                          const SizedBox(height: 16),
+
+                          // Secondary Navigation Grid (History & Guide)
+                          _buildActionGrid(context),
+
+                          if (_recentScans.isNotEmpty) ...[
+                            const SizedBox(height: 28),
+                            _buildSectionHeader(
+                              'Recent Scans',
+                              actionLabel: 'View all',
+                              onActionTap: () => _navigateToTab(2),
+                            ),
+                            const SizedBox(height: 14),
+                            _buildRecentScansSection(),
+                          ],
+
+                          const SizedBox(height: 28),
+
+                          // Impact Dashboard Label
+                          _buildSectionHeader('Your Eco Impact'),
+
+                          const SizedBox(height: 14),
+
+                          // Total Scans Card
+                          _buildFloatingTotalScansCard(),
+
+                          const SizedBox(height: 22),
+
+                          _buildSectionHeader('Waste Breakdown'),
+
+                          const SizedBox(height: 14),
+
+                          // Waste Breakdown Bento Grid
+                          _buildCategoryGrid(),
+
+                          const SizedBox(height: 18),
+
+                          // Daily Sustainability Tip
+                          _buildTipCard(),
+
+                          const SizedBox(height: 8),
                         ],
-
-                        const SizedBox(height: 28),
-
-                        // Impact Dashboard Label
-                        _buildSectionHeader('Your Eco Impact'),
-
-                        const SizedBox(height: 14),
-
-                        // Total Scans Card
-                        _buildFloatingTotalScansCard(),
-
-                        const SizedBox(height: 22),
-
-                        _buildSectionHeader('Waste Breakdown'),
-
-                        const SizedBox(height: 14),
-
-                        // Waste Breakdown Bento Grid
-                        _buildCategoryGrid(),
-
-                        const SizedBox(height: 18),
-
-                        // Daily Sustainability Tip
-                        _buildTipCard(),
-
-                        const SizedBox(height: 8),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -396,6 +400,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       children: [
         Text(
           'Hello, $_userName!',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 36,
             fontWeight: FontWeight.w800,
@@ -434,7 +440,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '$_totalScans item${_totalScans == 1 ? '' : 's'} sorted',
+                    _totalScans == 0
+                        ? 'Start your eco journey'
+                        : '$_totalScans item${_totalScans == 1 ? '' : 's'} sorted',
                     style: GoogleFonts.manrope(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -487,7 +495,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       child: _levelInfo == null
           ? const SizedBox(width: double.infinity, height: 0)
           : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24),
@@ -503,114 +510,140 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  // Level badge
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF0A5215), Color(0xFF3DA838)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primary.withValues(alpha: 0.28),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () async {
+                    await Navigator.pushNamed(context, '/profile');
+                    _fetchUserName();
+                    _fetchCategoryCounts();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                    child: Center(
-                      child: Text(
-                        'L${_levelInfo!.currentLevel}',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  // Rank info column
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _levelInfo!.rankName,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.onSurface,
-                                  letterSpacing: -0.3,
+                        // Level badge
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF0A5215), Color(0xFF3DA838)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.28),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Text(
+                              'L${_levelInfo!.currentLevel}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        // Rank info column
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _levelInfo!.rankName,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.onSurface,
+                                        letterSpacing: -0.3,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  // Points pill
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFFACF4A4,
+                                      ).withValues(alpha: 0.6),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      '$_totalPoints pts',
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF005312),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              // XP progress bar
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: _levelInfo!.progressPercent,
+                                  minHeight: 7,
+                                  backgroundColor: const Color(0xFFD4EDD6),
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                        Color(0xFF1B7A28),
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              // XP label / next rank hint
+                              Text(
+                                _levelInfo!.currentLevel >= 4
+                                    ? 'Max Rank Achieved!'
+                                    : '${_levelInfo!.pointsInCurrentLevel} / ${_levelInfo!.pointsNeededForNextLevel} XP  →  ${['', 'Waste Warrior', 'Green Ambassador', 'Eco Sentinel'][_levelInfo!.currentLevel]}',
+                                style: GoogleFonts.manrope(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.onSurfaceVariant.withValues(
+                                    alpha: 0.65,
+                                  ),
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            // Points pill
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFFACF4A4,
-                                ).withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                '$_totalPoints pts',
-                                style: GoogleFonts.manrope(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF005312),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        // XP progress bar
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: _levelInfo!.progressPercent,
-                            minHeight: 7,
-                            backgroundColor: const Color(0xFFD4EDD6),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFF1B7A28),
-                            ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        // XP label / next rank hint
-                        Text(
-                          _levelInfo!.currentLevel >= 4
-                              ? 'Max Rank Achieved!'
-                              : '${_levelInfo!.pointsInCurrentLevel} / ${_levelInfo!.pointsNeededForNextLevel} XP  →  ${['', 'Waste Warrior', 'Green Ambassador', 'Eco Sentinel'][_levelInfo!.currentLevel]}',
-                          style: GoogleFonts.manrope(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.onSurfaceVariant.withValues(
-                              alpha: 0.65,
-                            ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: AppTheme.onSurfaceVariant.withValues(
+                            alpha: 0.4,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
     );

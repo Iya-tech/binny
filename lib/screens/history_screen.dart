@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../theme/app_theme.dart';
 import '../widgets/binny_bottom_nav.dart';
 import '../widgets/binny_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../models/scan_result.dart';
 import '../services/history_service.dart';
 import 'scan_result_screen.dart';
@@ -43,6 +44,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     super.initState();
     _loadHistory();
     _searchController.addListener(_onSearchChanged);
+    _searchFocus.addListener(_onSearchFocusChanged);
     HistoryService.changeNotifier.addListener(_onHistoryChanged);
     widget.categoryFilterNotifier?.addListener(_onExternalFilterChanged);
     _applyPendingExternalFilter();
@@ -62,11 +64,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void dispose() {
     _searchController.removeListener(_onSearchChanged);
+    _searchFocus.removeListener(_onSearchFocusChanged);
     HistoryService.changeNotifier.removeListener(_onHistoryChanged);
     widget.categoryFilterNotifier?.removeListener(_onExternalFilterChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onHistoryChanged() {
@@ -135,28 +142,34 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       20,
                       104 + bottomPadding + 20,
                     ),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        // Header
-                        _buildImpactSummary(),
-                        const SizedBox(height: 20),
+                    sliver: SliverToBoxAdapter(
+                      child: BinnyResponsiveBody(
+                        maxWidth: 560,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Header
+                            _buildImpactSummary(),
+                            const SizedBox(height: 20),
 
-                        // Search Bar
-                        _buildSearchBar(),
-                        const SizedBox(height: 14),
+                            // Search Bar
+                            _buildSearchBar(),
+                            const SizedBox(height: 14),
 
-                        // Category Filter Chips
-                        _buildCategoryFilters(),
-                        const SizedBox(height: 24),
+                            // Category Filter Chips
+                            _buildCategoryFilters(),
+                            const SizedBox(height: 24),
 
-                        // List of Historical Logs
-                        _buildHistoryList(context),
+                            // List of Historical Logs
+                            _buildHistoryList(context),
 
-                        const SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
-                        // Ecological Insight Module
-                        _buildInsightBanner(),
-                      ]),
+                            // Ecological Insight Module
+                            _buildInsightBanner(),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -202,13 +215,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildSearchBar() {
-    return Container(
+    final isFocused = _searchFocus.hasFocus;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isFocused
+              ? AppTheme.primary
+              : AppTheme.outlineVariant.withValues(alpha: 0.25),
+          width: 1.5,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withValues(alpha: 0.06),
+            color: AppTheme.primary.withValues(alpha: isFocused ? 0.12 : 0.06),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -713,22 +734,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () =>
-                                _showDeleteConfirmationDialog(context, item.id),
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: AppTheme.errorContainer.withValues(
-                                  alpha: 0.5,
+                          Tooltip(
+                            message: 'Delete scan',
+                            child: Material(
+                              color: AppTheme.errorContainer.withValues(
+                                alpha: 0.5,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              child: InkWell(
+                                onTap: () => _showDeleteConfirmationDialog(
+                                  context,
+                                  item.id,
                                 ),
                                 borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: AppTheme.error,
-                                size: 16,
+                                child: const SizedBox(
+                                  width: 32,
+                                  height: 32,
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppTheme.error,
+                                    size: 16,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
