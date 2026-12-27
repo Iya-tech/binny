@@ -250,8 +250,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         HomeScreen.cachedName = firstName.isNotEmpty ? firstName : 'User';
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('cached_user_name', HomeScreen.cachedName);
+        await prefs.setBool('hasConsentedToPrivacy', true);
       } catch (e) {
-        debugPrint("Failed to cache name on registration: $e");
+        debugPrint("Failed to cache user preferences on registration: $e");
       }
 
       if (!mounted) return;
@@ -295,20 +296,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: AppTheme.surface,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: screenHeight,
-            child: _buildBackgroundDecor(),
-          ),
+          Positioned.fill(child: _buildBackgroundDecor()),
           SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -807,14 +801,16 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 : AppTheme.onSurfaceVariant.withValues(alpha: 0.45),
           ),
           const SizedBox(width: 8),
-          Text(
-            label,
-            style: GoogleFonts.manrope(
-              fontSize: 12,
-              color: isMet
-                  ? AppTheme.onSurface
-                  : AppTheme.onSurfaceVariant.withValues(alpha: 0.65),
-              fontWeight: isMet ? FontWeight.w700 : FontWeight.w500,
+          Expanded(
+            child: Text(
+              label,
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                color: isMet
+                    ? AppTheme.onSurface
+                    : AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
+                fontWeight: isMet ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -839,43 +835,54 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _togglePrivacyAcceptance,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 1, right: 12, bottom: 4),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: _acceptedPrivacy ? AppTheme.primary : Colors.white,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: _showPrivacyError
-                            ? AppTheme.error
-                            : (_acceptedPrivacy
-                                  ? AppTheme.primary
-                                  : AppTheme.outlineVariant),
-                        width: 1.8,
+            Semantics(
+              label: 'Agree to Terms of Service and Privacy Policy',
+              checked: _acceptedPrivacy,
+              button: true,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _togglePrivacyAcceptance,
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: _acceptedPrivacy
+                              ? AppTheme.primary
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: _showPrivacyError
+                                ? AppTheme.error
+                                : (_acceptedPrivacy
+                                      ? AppTheme.primary
+                                      : AppTheme.outlineVariant),
+                            width: 1.8,
+                          ),
+                        ),
+                        child: _acceptedPrivacy
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
                     ),
-                    child: _acceptedPrivacy
-                        ? const Icon(
-                            Icons.check_rounded,
-                            size: 15,
-                            color: Colors.white,
-                          )
-                        : null,
                   ),
                 ),
               ),
             ),
+            const SizedBox(width: 4),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.only(top: 2),
+                padding: const EdgeInsets.only(top: 10),
                 child: Text.rich(
                   TextSpan(
                     style: GoogleFonts.manrope(

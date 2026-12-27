@@ -588,7 +588,7 @@ class _AboutScreenState extends State<AboutScreen> {
             style: GoogleFonts.manrope(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppTheme.onSurfaceVariant.withValues(alpha: 0.6),
+              color: AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
               letterSpacing: 0.2,
             ),
           ),
@@ -604,7 +604,7 @@ class _AboutScreenState extends State<AboutScreen> {
         Icon(
           icon,
           size: 16,
-          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.6),
+          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
         ),
         const SizedBox(width: 6),
         Column(
@@ -615,7 +615,7 @@ class _AboutScreenState extends State<AboutScreen> {
               style: GoogleFonts.manrope(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.onSurfaceVariant.withValues(alpha: 0.55),
+                color: AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
                 letterSpacing: 0.5,
               ),
             ),

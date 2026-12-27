@@ -91,10 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // Load local gamification independently of Firestore so offline mode still
     // displays Eco-Points, Rank, and Badges reliably.
-    await Future.wait([
-      _loadLocalGamification(),
-      _loadFirestoreProfile(user),
-    ]);
+    await Future.wait([_loadLocalGamification(), _loadFirestoreProfile(user)]);
 
     if (mounted) {
       setState(() => _isLoading = false);
@@ -644,7 +641,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               fontWeight: FontWeight.bold,
               color: badge.isUnlocked
                   ? AppTheme.onSurface
-                  : AppTheme.onSurfaceVariant.withValues(alpha: 0.6),
+                  : AppTheme.onSurfaceVariant.withValues(alpha: 0.78),
             ),
             textAlign: TextAlign.center,
             maxLines: 1,
@@ -674,277 +671,288 @@ class _ProfileScreenState extends State<ProfileScreen> {
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(36),
               ),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.85),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(36),
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.3),
-                  width: 1.5,
-                ),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                24,
-                16,
-                24,
-                24 + MediaQuery.of(context).padding.bottom,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Bottom sheet drag indicator
-                    Container(
-                      width: 48,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppTheme.onSurfaceVariant.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(36),
                     ),
-                    const SizedBox(height: 24),
-
-                    // Badge Giant glowing icon
-                    Stack(
-                      alignment: Alignment.center,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    16,
+                    24,
+                    24 + MediaQuery.of(context).padding.bottom,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Soft pulsing halo
+                        // Bottom sheet drag indicator
                         Container(
-                          width: 120,
-                          height: 120,
+                          width: 48,
+                          height: 4,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: badge.isUnlocked
-                                ? badge.color.withValues(alpha: 0.15)
-                                : Colors.black.withValues(alpha: 0.03),
-                          ),
-                        ),
-                        // Inner ring
-                        Container(
-                          width: 98,
-                          height: 98,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: badge.isUnlocked
-                                ? badge.color.withValues(alpha: 0.25)
-                                : Colors.black.withValues(alpha: 0.05),
-                          ),
-                        ),
-                        // Main badge container
-                        Container(
-                          width: 76,
-                          height: 76,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: badge.isUnlocked
-                                  ? [
-                                      badge.color.withValues(alpha: 0.8),
-                                      badge.color,
-                                    ]
-                                  : [
-                                      Colors.grey.shade400,
-                                      Colors.grey.shade600,
-                                    ],
+                            color: AppTheme.onSurfaceVariant.withValues(
+                              alpha: 0.2,
                             ),
-                            boxShadow: badge.isUnlocked
-                                ? [
-                                    BoxShadow(
-                                      color: badge.color.withValues(alpha: 0.4),
-                                      blurRadius: 24,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ]
-                                : null,
+                            borderRadius: BorderRadius.circular(2),
                           ),
-                          child: Center(
-                            child: Icon(
-                              badge.isUnlocked
-                                  ? badge.icon
-                                  : Icons.lock_rounded,
-                              color: Colors.white,
-                              size: 36,
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Badge Giant glowing icon
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Soft pulsing halo
+                            Container(
+                              width: 120,
+                              height: 120,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: badge.isUnlocked
+                                    ? badge.color.withValues(alpha: 0.15)
+                                    : Colors.black.withValues(alpha: 0.03),
+                              ),
+                            ),
+                            // Inner ring
+                            Container(
+                              width: 98,
+                              height: 98,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: badge.isUnlocked
+                                    ? badge.color.withValues(alpha: 0.25)
+                                    : Colors.black.withValues(alpha: 0.05),
+                              ),
+                            ),
+                            // Main badge container
+                            Container(
+                              width: 76,
+                              height: 76,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: badge.isUnlocked
+                                      ? [
+                                          badge.color.withValues(alpha: 0.8),
+                                          badge.color,
+                                        ]
+                                      : [
+                                          Colors.grey.shade400,
+                                          Colors.grey.shade600,
+                                        ],
+                                ),
+                                boxShadow: badge.isUnlocked
+                                    ? [
+                                        BoxShadow(
+                                          color: badge.color.withValues(
+                                            alpha: 0.4,
+                                          ),
+                                          blurRadius: 24,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Center(
+                                child: Icon(
+                                  badge.isUnlocked
+                                      ? badge.icon
+                                      : Icons.lock_rounded,
+                                  color: Colors.white,
+                                  size: 36,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Badge Title
+                        Text(
+                          badge.name,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.onSurface,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+
+                        // Status Tag
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badge.isUnlocked
+                                ? const Color(
+                                    0xFFACF4A4,
+                                  ).withValues(alpha: 0.35)
+                                : AppTheme.outlineVariant.withValues(
+                                    alpha: 0.15,
+                                  ),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            badge.isUnlocked ? 'UNLOCKED' : 'LOCKED',
+                            style: GoogleFonts.manrope(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
+                              color: badge.isUnlocked
+                                  ? const Color(0xFF005312)
+                                  : AppTheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Badge description
+                        Text(
+                          badge.description,
+                          style: GoogleFonts.manrope(
+                            fontSize: 15,
+                            height: 1.6,
+                            color: AppTheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Milestone tracking card
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: AppTheme.outlineVariant.withValues(
+                                alpha: 0.15,
+                              ),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.02),
+                                blurRadius: 16,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'MILESTONE PROGRESS',
+                                style: GoogleFonts.manrope(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
+                                  color: AppTheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                badge.criteria,
+                                style: GoogleFonts.manrope(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              // Progress bar
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: progressPercent,
+                                  minHeight: 8,
+                                  backgroundColor: const Color(0xFFD4EDD6),
+                                  color: badge.isUnlocked
+                                      ? badge.color
+                                      : AppTheme.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Progress',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12,
+                                      color: AppTheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${badge.currentProgress} / ${badge.targetProgress}',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+
+                        // Action Button
+                        GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            width: double.infinity,
+                            height: 58,
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.leafGradient,
+                              borderRadius: BorderRadius.circular(18),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primary.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  offset: const Offset(0, 8),
+                                  blurRadius: 20,
+                                ),
+                              ],
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Got it',
+                                style: GoogleFonts.manrope(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-
-                    // Badge Title
-                    Text(
-                      badge.name,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.onSurface,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Status Tag
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badge.isUnlocked
-                            ? const Color(0xFFACF4A4).withValues(alpha: 0.35)
-                            : AppTheme.outlineVariant.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        badge.isUnlocked ? 'UNLOCKED' : 'LOCKED',
-                        style: GoogleFonts.manrope(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                          color: badge.isUnlocked
-                              ? const Color(0xFF005312)
-                              : AppTheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Badge description
-                    Text(
-                      badge.description,
-                      style: GoogleFonts.manrope(
-                        fontSize: 15,
-                        height: 1.6,
-                        color: AppTheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Milestone tracking card
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: AppTheme.outlineVariant.withValues(
-                            alpha: 0.15,
-                          ),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.02),
-                            blurRadius: 16,
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'MILESTONE PROGRESS',
-                            style: GoogleFonts.manrope(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.5,
-                              color: AppTheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            badge.criteria,
-                            style: GoogleFonts.manrope(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          // Progress bar
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: progressPercent,
-                              minHeight: 8,
-                              backgroundColor: const Color(0xFFD4EDD6),
-                              color: badge.isUnlocked
-                                  ? badge.color
-                                  : AppTheme.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Progress',
-                                style: GoogleFonts.manrope(
-                                  fontSize: 12,
-                                  color: AppTheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Text(
-                                '${badge.currentProgress} / ${badge.targetProgress}',
-                                style: GoogleFonts.manrope(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // Action Button
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        width: double.infinity,
-                        height: 58,
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.leafGradient,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primary.withValues(alpha: 0.25),
-                              offset: const Offset(0, 8),
-                              blurRadius: 20,
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Got it',
-                            style: GoogleFonts.manrope(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        ),
         );
       },
     );
@@ -1394,6 +1402,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Confirm Sign out
   void _showSignoutConfirmationDialog(BuildContext parentContext) {
     final navigator = Navigator.of(parentContext);
+    final messenger = ScaffoldMessenger.of(parentContext);
     showDialog<void>(
       context: parentContext,
       barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -1506,20 +1515,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   if (mounted) {
                                     setState(() => _isLoading = true);
                                   }
-                                  HomeScreen.cachedName = 'User';
                                   try {
-                                    final prefs =
-                                        await SharedPreferences.getInstance();
-                                    await prefs.remove('cached_user_name');
+                                    HomeScreen.cachedName = 'User';
+                                    try {
+                                      final prefs =
+                                          await SharedPreferences.getInstance();
+                                      await prefs.remove('cached_user_name');
+                                    } catch (e) {
+                                      debugPrint('Failed to clear prefs: $e');
+                                    }
+                                    await _auth.signOut();
+                                    if (mounted) {
+                                      navigator.pushNamedAndRemoveUntil(
+                                        '/login',
+                                        (route) => false,
+                                      );
+                                    }
                                   } catch (e) {
-                                    debugPrint('Failed to clear prefs: $e');
-                                  }
-                                  await _auth.signOut();
-                                  if (mounted) {
-                                    navigator.pushNamedAndRemoveUntil(
-                                      '/login',
-                                      (route) => false,
-                                    );
+                                    debugPrint('Sign out error: $e');
+                                    if (mounted) {
+                                      setState(() => _isLoading = false);
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Unable to log out right now. Please try again.',
+                                            style: GoogleFonts.manrope(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          backgroundColor: AppTheme.error,
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
                                   }
                                 },
                                 child: Center(
@@ -1656,177 +1684,183 @@ class _EditNameDialogState extends State<_EditNameDialog> {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Update Name',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 22,
-                    color: AppTheme.onSurface,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: hasError
-                          ? AppTheme.error.withValues(alpha: 0.75)
-                          : (isFocused
-                                ? AppTheme.primary
-                                : AppTheme.outlineVariant.withValues(
-                                    alpha: 0.35,
-                                  )),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      if (isFocused && !hasError)
-                        BoxShadow(
-                          color: AppTheme.primary.withValues(alpha: 0.12),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        )
-                      else
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                    ],
-                  ),
-                  child: TextField(
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (_) {
-                      if (_nameError != null) setState(() => _nameError = null);
-                    },
-                    onSubmitted: (_) => _submit(),
-                    style: GoogleFonts.manrope(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Update Name',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
                       color: AppTheme.onSurface,
+                      letterSpacing: -0.5,
                     ),
-                    decoration: InputDecoration(
-                      hintText: 'Enter your name',
-                      hintStyle: GoogleFonts.manrope(
-                        color: AppTheme.onSurfaceVariant.withValues(alpha: 0.4),
-                        fontSize: 14,
+                  ),
+                  const SizedBox(height: 20),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: hasError
+                            ? AppTheme.error.withValues(alpha: 0.75)
+                            : (isFocused
+                                  ? AppTheme.primary
+                                  : AppTheme.outlineVariant.withValues(
+                                      alpha: 0.35,
+                                    )),
+                        width: 1.5,
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
+                      boxShadow: [
+                        if (isFocused && !hasError)
+                          BoxShadow(
+                            color: AppTheme.primary.withValues(alpha: 0.12),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          )
+                        else
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.02),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                      ],
+                    ),
+                    child: TextField(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) {
+                        if (_nameError != null) {
+                          setState(() => _nameError = null);
+                        }
+                      },
+                      onSubmitted: (_) => _submit(),
+                      style: GoogleFonts.manrope(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.onSurface,
                       ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
+                      decoration: InputDecoration(
+                        hintText: 'Enter your name',
+                        hintStyle: GoogleFonts.manrope(
+                          color: AppTheme.onSurfaceVariant.withValues(
+                            alpha: 0.4,
+                          ),
+                          fontSize: 14,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (hasError) ...[
-                  const SizedBox(height: 8),
+                  if (hasError) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: AppTheme.error,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            _nameError!,
+                            style: GoogleFonts.manrope(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 28),
                   Row(
                     children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
-                        color: AppTheme.error,
-                        size: 14,
-                      ),
-                      const SizedBox(width: 5),
                       Expanded(
-                        child: Text(
-                          _nameError!,
-                          style: GoogleFonts.manrope(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.error,
+                        child: Material(
+                          color: AppTheme.surfaceContainerHigh.withValues(
+                            alpha: 0.5,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => Navigator.pop(context),
+                            child: Container(
+                              height: 50,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppTheme.outlineVariant.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Cancel',
+                                  style: GoogleFonts.manrope(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.onSurfaceVariant,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Container(
+                          height: 50,
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.leafGradient,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.2),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _submit,
+                              child: Center(
+                                child: Text(
+                                  'Save',
+                                  style: GoogleFonts.manrope(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ],
-                const SizedBox(height: 28),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Material(
-                        color: AppTheme.surfaceContainerHigh.withValues(
-                          alpha: 0.5,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pop(context),
-                          child: Container(
-                            height: 50,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: AppTheme.outlineVariant.withValues(
-                                  alpha: 0.2,
-                                ),
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                'Cancel',
-                                style: GoogleFonts.manrope(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.onSurfaceVariant,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Container(
-                        height: 50,
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.leafGradient,
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primary.withValues(alpha: 0.2),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: _submit,
-                            child: Center(
-                              child: Text(
-                                'Save',
-                                style: GoogleFonts.manrope(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         ),

@@ -81,6 +81,7 @@ class _ScannerScreenState extends State<ScannerScreen>
   // Camera state
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
+  bool _isInitializingCamera = false;
   bool _isSwitchingCamera = false;
   bool _isCapturing = false;
 
@@ -127,6 +128,7 @@ class _ScannerScreenState extends State<ScannerScreen>
         _checkPermission();
       } else if (_cameraController == null &&
           !_cameraInitializationFailed &&
+          !_isInitializingCamera &&
           !_isSwitchingCamera) {
         _initializeCamera();
       }
@@ -177,6 +179,8 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Future<void> _initializeCamera() async {
+    if (_isInitializingCamera) return;
+    _isInitializingCamera = true;
     try {
       _cameras = await availableCameras();
       if (!mounted) return;
@@ -219,6 +223,8 @@ class _ScannerScreenState extends State<ScannerScreen>
       setState(() {
         _cameraInitializationFailed = true;
       });
+    } finally {
+      _isInitializingCamera = false;
     }
   }
 
@@ -255,7 +261,13 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Future<void> _toggleCamera() async {
-    if (_isSwitchingCamera || _cameras == null || _cameras!.length < 2) return;
+    if (_isAnalyzing ||
+        _isCapturing ||
+        _isSwitchingCamera ||
+        _cameras == null ||
+        _cameras!.length < 2) {
+      return;
+    }
     _isSwitchingCamera = true;
     try {
       _cameraIndex = (_cameraIndex + 1) % _cameras!.length;
@@ -272,12 +284,11 @@ class _ScannerScreenState extends State<ScannerScreen>
     }
   }
 
-  Future<bool> _pickFromGallery() async {
+  Future<void> _pickFromGallery() async {
+    if (_isAnalyzing || _isCapturing) return;
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-      if (image == null) return false;
-
-      if (!mounted) return false;
+      if (image == null || !mounted) return;
 
       final XFile? confirmedImage = await Navigator.push<XFile>(
         context,
@@ -287,20 +298,11 @@ class _ScannerScreenState extends State<ScannerScreen>
       );
 
       if (confirmedImage != null && mounted) {
-        if (!_hasPermission) {
-          setState(() {
-            _hasPermission = true;
-            _cameraInitializationFailed = true;
-          });
-        }
         await _startAnalysis(confirmedImage);
-        return true;
       }
-      return false;
     } catch (e) {
       debugPrint('Gallery pick error: $e');
       if (mounted) setState(() => _isAnalyzing = false);
-      return false;
     }
   }
 
@@ -309,16 +311,19 @@ class _ScannerScreenState extends State<ScannerScreen>
     bool isCameraCapture = false,
   }) async {
     // 1. Check Format (JPG, PNG, or WEBP)
-    // Use mimeType first (reliable on Android content URIs), fall back to extension
+    // Use mimeType first (reliable on Web & Android content URIs), fall back to extension.
     final String mimeType = (photo.mimeType ?? '').toLowerCase();
     final String ext = photo.path.split('.').last.toLowerCase();
-    final bool isSupported =
+    final bool hasSupportedMime =
         mimeType.contains('jpeg') ||
         mimeType.contains('jpg') ||
         mimeType.contains('png') ||
-        mimeType.contains('webp') ||
-        ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ||
-        photo.path.startsWith('blob:');
+        mimeType.contains('webp');
+    final bool hasSupportedExt = ['jpg', 'jpeg', 'png', 'webp'].contains(ext);
+    final bool isSupported =
+        hasSupportedMime ||
+        hasSupportedExt ||
+        (photo.path.startsWith('blob:') && mimeType.isEmpty);
 
     if (!isSupported) {
       final result = await Navigator.push(
@@ -369,6 +374,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     setState(() {
       _isAnalyzing = true;
       _lastCapturedPhoto = photo;
+      _lastCapturedBytes = null;
     });
 
     // Step 2: AI classification
@@ -399,11 +405,20 @@ class _ScannerScreenState extends State<ScannerScreen>
                 'binny_scan_${DateTime.now().millisecondsSinceEpoch}.jpg';
             final File permanentImage = File('${appDir.path}/$fileName');
             await permanentImage.writeAsBytes(imageBytes, flush: true);
+            if (scanToken != _activeScanToken) {
+              try {
+                if (await permanentImage.exists()) {
+                  await permanentImage.delete();
+                }
+              } catch (_) {}
+              return;
+            }
             localSafePath = permanentImage.path;
           } catch (e) {
             debugPrint('Failed to save compressed scan permanently: $e');
           }
         }
+        if (scanToken != _activeScanToken) return;
 
         final newHistoryItem = HistoryItem(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -418,7 +433,11 @@ class _ScannerScreenState extends State<ScannerScreen>
 
         await HistoryService.addHistoryItem(newHistoryItem, uid: scanUid);
 
-        // Background upload to Firebase Storage (on both Mobile & Web so Web thumbnails persist)
+        // Background upload to Firebase Storage.
+        // On Web, update HistoryItem.imagePath to the permanent download URL so
+        // thumbnails survive page reloads (blob: URLs expire).
+        // On mobile, retain the small local compressed JPEG so ScanResultScreen,
+        // offline History, and watermarked sharing never race against deletion.
         try {
           if (scanUid != null && scanUid.isNotEmpty) {
             final storageRef = FirebaseStorage.instance.ref().child(
@@ -430,6 +449,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                   SettableMetadata(contentType: 'image/jpeg'),
                 )
                 .then((uploadTask) async {
+                  if (!kIsWeb) return;
                   try {
                     final String downloadUrl = await uploadTask.ref
                         .getDownloadURL();
@@ -443,11 +463,9 @@ class _ScannerScreenState extends State<ScannerScreen>
                       preparationSteps: newHistoryItem.preparationSteps,
                       secondaryTips: newHistoryItem.secondaryTips,
                     );
-                    // Bind update strictly to the original owner UID and clean up local duplicate
                     await HistoryService.updateHistoryItem(
                       updatedItem,
                       uid: scanUid,
-                      deletePreviousLocalFile: true,
                     );
                   } catch (e) {
                     debugPrint('Failed to get download URL: $e');
@@ -503,6 +521,8 @@ class _ScannerScreenState extends State<ScannerScreen>
               'Unable to classify image. Please ensure the waste item is clearly visible and try again.';
           IconData errorIcon = Icons.error_outline_rounded;
 
+          final String errLower = errStr.toLowerCase();
+
           if (e is TimeoutException || errStr.contains("TimeoutException")) {
             friendlyMessage =
                 'Analysis timed out. Please check your internet connection and try again.';
@@ -511,21 +531,22 @@ class _ScannerScreenState extends State<ScannerScreen>
             friendlyMessage =
                 'API Key is missing or unconfigured. Please add GEMINI_API_KEY to your .env file.';
             errorIcon = Icons.vpn_key_off_rounded;
-          } else if (errStr.contains("API_KEY_INVALID") ||
-              errStr.contains("403") ||
-              errStr.contains("unauthorized")) {
+          } else if (errLower.contains("api_key_invalid") ||
+              errLower.contains("403") ||
+              errLower.contains("unauthorized")) {
             friendlyMessage =
                 'The Gemini API Key provided is invalid or inactive. Please verify it in your AI Studio dashboard.';
             errorIcon = Icons.lock_outline_rounded;
-          } else if (errStr.contains("quota") ||
-              errStr.contains("429") ||
-              errStr.contains("RESOURCE_EXHAUSTED")) {
+          } else if (errLower.contains("quota") ||
+              errLower.contains("429") ||
+              errLower.contains("resource_exhausted")) {
             friendlyMessage =
                 'Gemini rate limit exceeded. Please wait a moment and try again.';
             errorIcon = Icons.speed_rounded;
-          } else if (errStr.contains("SocketException") ||
-              errStr.contains("network") ||
-              errStr.contains("Failed hostlookup")) {
+          } else if (errLower.contains("socketexception") ||
+              errLower.contains("network") ||
+              errLower.contains("failed host lookup") ||
+              errLower.contains("failed to fetch")) {
             friendlyMessage =
                 'Network connection error. Please verify your internet connection and try again.';
             errorIcon = Icons.cloud_off_rounded;
@@ -567,10 +588,9 @@ class _ScannerScreenState extends State<ScannerScreen>
   void _handleErrorResult(dynamic result) {
     if (!mounted) return;
     if (result == "repick") {
-      Future.delayed(
-        const Duration(milliseconds: 300),
-        () => _pickFromGallery(),
-      );
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (mounted) _pickFromGallery();
+      });
     } else if (result == "retake") {
       // User is already on ScannerScreen, so just clear any states
       setState(() {
@@ -582,7 +602,12 @@ class _ScannerScreenState extends State<ScannerScreen>
   @override
   Widget build(BuildContext context) {
     if (!_hasPermission) {
-      return _buildPermissionScreen();
+      return Stack(
+        children: [
+          _buildPermissionScreen(),
+          if (_isAnalyzing) _buildAnalysisOverlay(),
+        ],
+      );
     }
 
     return Scaffold(
@@ -666,239 +691,239 @@ class _ScannerScreenState extends State<ScannerScreen>
                   vertical: 16.0,
                 ),
                 child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 144,
-                        height: 144,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.03),
-                          shape: BoxShape.circle,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 144,
+                          height: 144,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.03),
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.06),
-                          shape: BoxShape.circle,
+                        Container(
+                          width: 120,
+                          height: 120,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.06),
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 96,
-                        height: 96,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
+                        Container(
+                          width: 96,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.photo_camera_rounded,
+                            color: AppTheme.primary,
+                            size: 40,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.photo_camera_rounded,
-                          color: AppTheme.primary,
-                          size: 40,
-                        ),
-                      ),
-                      // Leaf Pin Badge
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Transform.rotate(
-                          angle: 0.2,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              gradient: AppTheme.leafGradient,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primary.withValues(
-                                    alpha: 0.25,
+                        // Leaf Pin Badge
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Transform.rotate(
+                            angle: 0.2,
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                gradient: AppTheme.leafGradient,
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppTheme.primary.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
                                   ),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.eco,
-                              color: Colors.white,
-                              size: 16,
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.eco,
+                                color: Colors.white,
+                                size: 16,
+                              ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 32),
+                    // Editorial Content
+                    Text(
+                      _permissionDenied
+                          ? 'Camera Access Denied'
+                          : 'Camera Access',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.onSurface,
+                        letterSpacing: -0.5,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _permissionDenied
+                          ? 'We need camera access to scan and classify your waste. Please enable it in your phone settings.'
+                          : 'To identify recyclables and help you sort waste efficiently, Binny uses AI to analyze your camera feed in real-time.',
+                      style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.45,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+
+                    if (!_permissionDenied) ...[
+                      const SizedBox(height: 28),
+                      // Action Grid / grid Details
+                      _buildFeatureRow(
+                        icon: Icons.auto_awesome_rounded,
+                        title: 'Smart Classification',
+                        description:
+                            'Instant recognition of plastic, paper, and glass.',
+                      ),
+                      const SizedBox(height: 12),
+                      _buildFeatureRow(
+                        icon: Icons.security_rounded,
+                        title: 'Privacy First',
+                        description:
+                            'Photos are securely analyzed by AI and kept only in your private history.',
                       ),
                     ],
-                  ),
 
-                  const SizedBox(height: 32),
-                  // Editorial Content
-                  Text(
-                    _permissionDenied
-                        ? 'Camera Access Denied'
-                        : 'Camera Access',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.onSurface,
-                      letterSpacing: -0.5,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _permissionDenied
-                        ? 'We need camera access to scan and classify your waste. Please enable it in your phone settings.'
-                        : 'To identify recyclables and help you sort waste efficiently, Binny uses AI to analyze your camera feed in real-time.',
-                    style: GoogleFonts.manrope(
-                      fontSize: 14,
-                      color: AppTheme.onSurfaceVariant,
-                      height: 1.45,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-
-                  if (!_permissionDenied) ...[
-                    const SizedBox(height: 28),
-                    // Action Grid / grid Details
-                    _buildFeatureRow(
-                      icon: Icons.auto_awesome_rounded,
-                      title: 'Smart Classification',
-                      description:
-                          'Instant recognition of plastic, paper, and glass.',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildFeatureRow(
-                      icon: Icons.security_rounded,
-                      title: 'Privacy First',
-                      description:
-                          'Photos are securely analyzed by AI and kept only in your private history.',
-                    ),
-                  ],
-
-                  const SizedBox(height: 32),
-                  // Buttons Section
-                  if (!_permissionDenied) ...[
-                    GestureDetector(
-                      onTap: () async {
-                        final status = await Permission.camera.request();
-                        if (!mounted) return;
-                        if (status.isGranted) {
-                          setState(() => _hasPermission = true);
-                          _initializeCamera();
-                        } else if (status.isPermanentlyDenied) {
-                          setState(() => _permissionDenied = true);
-                        }
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.leafGradient,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primary.withValues(alpha: 0.20),
-                              blurRadius: 16,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Allow Camera',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
+                    const SizedBox(height: 32),
+                    // Buttons Section
+                    if (!_permissionDenied) ...[
+                      GestureDetector(
+                        onTap: () async {
+                          final status = await Permission.camera.request();
+                          if (!mounted) return;
+                          if (status.isGranted) {
+                            setState(() => _hasPermission = true);
+                            _initializeCamera();
+                          } else if (status.isPermanentlyDenied) {
+                            setState(() => _permissionDenied = true);
+                          }
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.leafGradient,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.20),
+                                blurRadius: 16,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  if (_permissionDenied) ...[
-                    GestureDetector(
-                      onTap: () {
-                        openAppSettings();
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.leafGradient,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primary.withValues(alpha: 0.20),
-                              blurRadius: 16,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Open Settings',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // Always allow scanning from the gallery even without camera permission
-                  Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    child: InkWell(
-                      onTap: () async {
-                        await _pickFromGallery();
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: AppTheme.primary.withValues(alpha: 0.30),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.photo_library_rounded,
-                              color: AppTheme.primary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              'Upload from Gallery Instead',
+                          child: Center(
+                            child: Text(
+                              'Allow Camera',
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 15,
-                                color: AppTheme.primary,
+                                fontSize: 16,
+                                color: Colors.white,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                          ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    if (_permissionDenied) ...[
+                      GestureDetector(
+                        onTap: () {
+                          openAppSettings();
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.leafGradient,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.20),
+                                blurRadius: 16,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Text(
+                              'Open Settings',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Always allow scanning from the gallery even without camera permission
+                    Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        onTap: () async {
+                          await _pickFromGallery();
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: AppTheme.primary.withValues(alpha: 0.30),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.photo_library_rounded,
+                                color: AppTheme.primary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Upload from Gallery Instead',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 15,
+                                  color: AppTheme.primary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1200,7 +1225,7 @@ class _ScannerScreenState extends State<ScannerScreen>
         .clamp(220.0, 340.0);
 
     return Positioned.fill(
-      child: Container(
+      child: Material(
         color: AppTheme.surface,
         child: Stack(
           children: [
@@ -1216,147 +1241,147 @@ class _ScannerScreenState extends State<ScannerScreen>
                         Container(
                           width: previewWidth,
                           height: previewWidth * (4 / 3),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(40),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
-                              blurRadius: 32,
-                              offset: const Offset(0, 16),
-                            ),
-                          ],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // The Photo with effects — use memory bytes to handle
-                            // Android gallery content:// URIs that File() can't open
-                            Opacity(
-                              opacity: 0.6,
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 10,
-                                  sigmaY: 10,
-                                ),
-                                child: Transform.scale(
-                                  scale: 1.1,
-                                  child: _lastCapturedBytes != null
-                                      ? Image.memory(
-                                          _lastCapturedBytes!,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : kIsWeb
-                                      ? Image.network(
-                                          _lastCapturedPhoto!.path,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : Image.file(
-                                          File(_lastCapturedPhoto!.path),
-                                          fit: BoxFit.cover,
-                                        ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(40),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.15),
+                                blurRadius: 32,
+                                offset: const Offset(0, 16),
+                              ),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // The Photo with effects — use memory bytes to handle
+                              // Android gallery content:// URIs that File() can't open
+                              Opacity(
+                                opacity: 0.6,
+                                child: ImageFiltered(
+                                  imageFilter: ImageFilter.blur(
+                                    sigmaX: 10,
+                                    sigmaY: 10,
+                                  ),
+                                  child: Transform.scale(
+                                    scale: 1.1,
+                                    child: _lastCapturedBytes != null
+                                        ? Image.memory(
+                                            _lastCapturedBytes!,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : kIsWeb
+                                        ? Image.network(
+                                            _lastCapturedPhoto!.path,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : Image.file(
+                                            File(_lastCapturedPhoto!.path),
+                                            fit: BoxFit.cover,
+                                          ),
+                                  ),
                                 ),
                               ),
-                            ),
 
-                            Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _buildAnalysisScannerMotif(),
-                                  const SizedBox(height: 32),
-                                  _buildStatusTag(),
-                                ],
+                              Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    _buildAnalysisScannerMotif(),
+                                    const SizedBox(height: 32),
+                                    _buildStatusTag(),
+                                  ],
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
+
+                      const SizedBox(height: 48),
+
+                      // ── Descriptive Content ──
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Analyzing your waste...',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.onSurface,
+                                letterSpacing: -0.5,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Identifying materials with AI to find the right bin for you.',
+                              style: GoogleFonts.manrope(
+                                fontSize: 18,
+                                color: AppTheme.onSurfaceVariant,
+                                height: 1.5,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
                           ],
                         ),
                       ),
 
-                    const SizedBox(height: 48),
+                      const SizedBox(height: 40),
 
-                    // ── Descriptive Content ──
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
+                      // ── Progress & Timer ──
+                      _buildAnalysisProgressBar(),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            'Analyzing your waste...',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.onSurface,
-                              letterSpacing: -0.5,
-                            ),
-                            textAlign: TextAlign.center,
+                          const Icon(
+                            Icons.schedule,
+                            color: AppTheme.primary,
+                            size: 16,
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(width: 8),
                           Text(
-                            'Identifying materials with AI to find the right bin for you.',
+                            'Usually takes a few seconds',
                             style: GoogleFonts.manrope(
-                              fontSize: 18,
-                              color: AppTheme.onSurfaceVariant,
-                              height: 1.5,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primary.withValues(alpha: 0.7),
                             ),
-                            textAlign: TextAlign.center,
                           ),
                         ],
                       ),
-                    ),
 
-                    const SizedBox(height: 40),
+                      const SizedBox(height: 48),
 
-                    // ── Progress & Timer ──
-                    _buildAnalysisProgressBar(),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.schedule,
-                          color: AppTheme.primary,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Usually takes a few seconds',
+                      // ── AI Details Card (grid) ──
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: _buildAnalysisBentoCard(),
+                      ),
+                      const SizedBox(height: 24),
+                      TextButton.icon(
+                        onPressed: _cancelAnalysis,
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        label: Text(
+                          'Cancel Analysis',
                           style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w700,
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.primary.withValues(alpha: 0.7),
                           ),
                         ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 48),
-
-                    // ── AI Details Card (grid) ──
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _buildAnalysisBentoCard(),
-                    ),
-                    const SizedBox(height: 24),
-                    TextButton.icon(
-                      onPressed: _cancelAnalysis,
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      label: Text(
-                        'Cancel Analysis',
-                        style: GoogleFonts.manrope(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.onSurfaceVariant,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
                         ),
                       ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.onSurfaceVariant,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 32), // Bottom padding
+                      const SizedBox(height: 32), // Bottom padding
                     ],
                   ),
                 ),
@@ -1631,7 +1656,10 @@ class _ScannerScreenState extends State<ScannerScreen>
               SnackBar(
                 content: Row(
                   children: [
-                    const Icon(Icons.error_outline_rounded, color: Colors.white),
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: Colors.white,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -1657,7 +1685,11 @@ class _ScannerScreenState extends State<ScannerScreen>
             return;
           }
 
-          _isCapturing = true;
+          if (mounted) {
+            setState(() => _isCapturing = true);
+          } else {
+            _isCapturing = true;
+          }
           try {
             final XFile photo = await _cameraController!.takePicture();
             await _startAnalysis(photo, isCameraCapture: true);
@@ -1669,7 +1701,11 @@ class _ScannerScreenState extends State<ScannerScreen>
               });
             }
           } finally {
-            _isCapturing = false;
+            if (mounted) {
+              setState(() => _isCapturing = false);
+            } else {
+              _isCapturing = false;
+            }
           }
         },
         child: Container(

@@ -117,12 +117,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final topPadding = MediaQuery.of(context).padding.top;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
+    final List<HistoryItem> filteredItems = _history.where((item) {
+      final matchesSearch =
+          item.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          item.description.toLowerCase().contains(_searchQuery.toLowerCase());
+      final matchesCategory =
+          _selectedCategory == "ALL" ||
+          AppTheme.normalizeCategory(item.category) ==
+              _selectedCategory.toUpperCase();
+      return matchesSearch && matchesCategory;
+    }).toList();
+
+    final bool hasScrollableCards =
+        !_isLoading && _history.isNotEmpty && filteredItems.isNotEmpty;
+
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: AppTheme.surface,
       body: Stack(
         children: [
-          // Scrollable Timeline Content
+          // Scrollable Timeline Content (lazy SliverList.builder for smooth scrolling)
           SafeArea(
             top: false,
             child: RefreshIndicator(
@@ -140,7 +154,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       20,
                       56 + topPadding + 20,
                       20,
-                      104 + bottomPadding + 20,
+                      24,
                     ),
                     sliver: SliverToBoxAdapter(
                       child: BinnyResponsiveBody(
@@ -158,17 +172,49 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
                             // Category Filter Chips
                             _buildCategoryFilters(),
-                            const SizedBox(height: 24),
-
-                            // List of Historical Logs
-                            _buildHistoryList(context),
-
-                            const SizedBox(height: 24),
-
-                            // Ecological Insight Module
-                            _buildInsightBanner(),
                           ],
                         ),
+                      ),
+                    ),
+                  ),
+                  if (hasScrollableCards)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverList.builder(
+                        itemCount: filteredItems.length,
+                        itemBuilder: (context, index) => BinnyResponsiveBody(
+                          maxWidth: 560,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _buildHistoryItemCard(
+                              context,
+                              filteredItems[index],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverToBoxAdapter(
+                        child: BinnyResponsiveBody(
+                          maxWidth: 560,
+                          child: _buildHistoryStatePlaceholder(context),
+                        ),
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      hasScrollableCards ? 8 : 24,
+                      20,
+                      104 + bottomPadding + 20,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: BinnyResponsiveBody(
+                        maxWidth: 560,
+                        child: _buildInsightBanner(),
                       ),
                     ),
                   ),
@@ -440,7 +486,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             if (_history.isNotEmpty) ...[
               const SizedBox(width: 8),
               _buildStatChip(
-                '${_history.where((i) => i.category == 'RECYCLABLE').length} Recyclable',
+                '${_history.where((i) => AppTheme.normalizeCategory(i.category) == 'RECYCLABLE').length} Recyclable',
                 const Color(0xFF1565C0),
                 Colors.white,
               ),
@@ -476,7 +522,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _buildHistoryList(BuildContext context) {
+  Widget _buildHistoryStatePlaceholder(BuildContext context) {
     if (_isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
@@ -503,64 +549,46 @@ class _HistoryScreenState extends State<HistoryScreen> {
       );
     }
 
-    final filteredItems = _history.where((item) {
-      final matchesSearch =
-          item.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          item.description.toLowerCase().contains(_searchQuery.toLowerCase());
-      final matchesCategory =
-          _selectedCategory == "ALL" ||
-          item.category.toUpperCase() == _selectedCategory.toUpperCase();
-      return matchesSearch && matchesCategory;
-    }).toList();
-
-    if (filteredItems.isEmpty) {
-      return _buildEmptyState(
-        icon: Icons.search_off_rounded,
-        title: 'No results found',
-        subtitle: 'Try a different search term or clear your active filters.',
-        actionLabel: 'Reset Filters',
-        onAction: () {
-          _searchController.clear();
-          setState(() {
-            _selectedCategory = "ALL";
-            _searchQuery = "";
-          });
-        },
-      );
-    }
-
-    return Column(
-      children: filteredItems.map((item) {
-        final monthNames = [
-          'Jan',
-          'Feb',
-          'Mar',
-          'Apr',
-          'May',
-          'Jun',
-          'Jul',
-          'Aug',
-          'Sep',
-          'Oct',
-          'Nov',
-          'Dec',
-        ];
-        final int h = item.timestamp.hour;
-        final int hour12 = h % 12 == 0 ? 12 : h % 12;
-        final String amPm = h < 12 ? 'AM' : 'PM';
-        final timeStr =
-            "${hour12.toString().padLeft(2, '0')}:${item.timestamp.minute.toString().padLeft(2, '0')} $amPm";
-        final dateStr =
-            "${monthNames[item.timestamp.month - 1]} ${item.timestamp.day}, ${item.timestamp.year} • $timeStr";
-
-        final icon = AppTheme.getCategoryIcon(item.category);
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: _buildHistoryCard(context, item, dateStr, icon),
-        );
-      }).toList(),
+    return _buildEmptyState(
+      icon: Icons.search_off_rounded,
+      title: 'No results found',
+      subtitle: 'Try a different search term or clear your active filters.',
+      actionLabel: 'Reset Filters',
+      onAction: () {
+        _searchController.clear();
+        setState(() {
+          _selectedCategory = "ALL";
+          _searchQuery = "";
+        });
+      },
     );
+  }
+
+  Widget _buildHistoryItemCard(BuildContext context, HistoryItem item) {
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final int h = item.timestamp.hour;
+    final int hour12 = h % 12 == 0 ? 12 : h % 12;
+    final String amPm = h < 12 ? 'AM' : 'PM';
+    final timeStr =
+        "${hour12.toString().padLeft(2, '0')}:${item.timestamp.minute.toString().padLeft(2, '0')} $amPm";
+    final dateStr =
+        "${monthNames[item.timestamp.month - 1]} ${item.timestamp.day}, ${item.timestamp.year} • $timeStr";
+
+    final icon = AppTheme.getCategoryIcon(item.category);
+    return _buildHistoryCard(context, item, dateStr, icon);
   }
 
   Widget _buildEmptyState({

@@ -178,52 +178,60 @@ class BinnyBottomNav extends StatelessWidget {
     required bool isActive,
     required VoidCallback onTap,
   }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeInOutCubic,
-          padding: EdgeInsets.symmetric(
-            horizontal: isActive ? 16 : 12,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            gradient: isActive ? AppTheme.leafGradient : null,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: isActive
-                ? [
-                    BoxShadow(
-                      color: AppTheme.primary.withValues(alpha: 0.30),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                color: isActive ? Colors.white : const Color(0xFF5D6E59),
-                size: 21,
+    return Semantics(
+      label: label,
+      button: true,
+      selected: isActive,
+      child: Tooltip(
+        message: label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOutCubic,
+              padding: EdgeInsets.symmetric(
+                horizontal: isActive ? 16 : 12,
+                vertical: 10,
               ),
-              if (isActive) ...[
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: GoogleFonts.manrope(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    letterSpacing: 0.1,
+              decoration: BoxDecoration(
+                gradient: isActive ? AppTheme.leafGradient : null,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: isActive
+                    ? [
+                        BoxShadow(
+                          color: AppTheme.primary.withValues(alpha: 0.30),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    color: isActive ? Colors.white : const Color(0xFF5D6E59),
+                    size: 21,
                   ),
-                ),
-              ],
-            ],
+                  if (isActive) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: GoogleFonts.manrope(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

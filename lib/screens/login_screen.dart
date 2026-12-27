@@ -152,20 +152,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: AppTheme.surface,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: screenHeight,
-            child: _buildBackgroundDecor(),
-          ),
+          Positioned.fill(child: _buildBackgroundDecor()),
           SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),

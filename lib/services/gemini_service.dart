@@ -55,30 +55,8 @@ class GeminiService {
   }
 
   /// Normalizes any Gemini category string into one of the four canonical RA 9003 values.
-  static String normalizeCategory(String? raw) {
-    final cleaned = (raw ?? '').trim().toUpperCase().replaceAll('_', '-');
-    if (cleaned == 'BIODEGRADABLE' ||
-        cleaned.contains('ORGANIC') ||
-        cleaned.contains('COMPOST')) {
-      return 'BIODEGRADABLE';
-    }
-    if (cleaned == 'NON-BIODEGRADABLE' ||
-        cleaned == 'NON BIODEGRADABLE' ||
-        cleaned == 'NONBIODEGRADABLE' ||
-        cleaned.contains('RESIDUAL')) {
-      return 'NON-BIODEGRADABLE';
-    }
-    if (cleaned == 'RECYCLABLE' || cleaned.contains('RECYCL')) {
-      return 'RECYCLABLE';
-    }
-    if (cleaned == 'HAZARDOUS' ||
-        cleaned.contains('TOXIC') ||
-        cleaned.contains('SPECIAL') ||
-        cleaned.contains('E-WASTE')) {
-      return 'HAZARDOUS';
-    }
-    return 'NON-BIODEGRADABLE';
-  }
+  static String normalizeCategory(String? raw) =>
+      AppTheme.normalizeCategory(raw);
 
   /// Extracts a JSON object cleanly even if wrapped in markdown code fences or extra prose.
   static Map<String, dynamic> parseJsonResponse(String rawText) {
@@ -212,7 +190,10 @@ Respond strictly in this JSON format:
                       'description': e['description']?.toString().trim() ?? '',
                     };
                   }
-                  return {'title': 'General Tip', 'description': e.toString().trim()};
+                  return {
+                    'title': 'General Tip',
+                    'description': e.toString().trim(),
+                  };
                 })
                 .where((tip) => (tip['description'] ?? '').isNotEmpty)
                 .toList()

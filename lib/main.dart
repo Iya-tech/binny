@@ -197,7 +197,11 @@ class _ProtectedRouteGateState extends State<_ProtectedRouteGate> {
       final hasConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
       if (!mounted) return;
       if (!hasConsented) {
-        Navigator.pushReplacementNamed(context, '/privacy');
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/privacy',
+          (route) => false,
+        );
         return;
       }
 
@@ -209,7 +213,7 @@ class _ProtectedRouteGateState extends State<_ProtectedRouteGate> {
 
       if (!mounted) return;
       if (user == null) {
-        Navigator.pushReplacementNamed(context, '/login');
+        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
         return;
       }
 
@@ -220,7 +224,7 @@ class _ProtectedRouteGateState extends State<_ProtectedRouteGate> {
     } catch (e) {
       debugPrint('Route guard check failed: $e');
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/login');
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
     }
   }
 

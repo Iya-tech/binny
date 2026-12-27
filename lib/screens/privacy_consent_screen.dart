@@ -15,6 +15,7 @@ class PrivacyConsentScreen extends StatefulWidget {
 
 class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
   bool _isLoading = false;
+  bool _isCheckingConsent = true;
   bool _alreadyConsented = false;
 
   @override
@@ -28,6 +29,7 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
     if (mounted) {
       setState(() {
         _alreadyConsented = prefs.getBool('hasConsentedToPrivacy') ?? false;
+        _isCheckingConsent = false;
       });
     }
   }
@@ -54,7 +56,7 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
+    if (_isLoading || _isCheckingConsent) {
       return const Scaffold(
         backgroundColor: AppTheme.surface,
         body: Center(child: CircularProgressIndicator(color: AppTheme.primary)),

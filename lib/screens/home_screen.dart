@@ -90,7 +90,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final history = await HistoryService.getHistory();
     int bio = 0, nonBio = 0, recy = 0, haz = 0;
     for (var item in history) {
-      final cat = item.category.toUpperCase();
+      final cat = AppTheme.normalizeCategory(item.category);
       if (cat == 'BIODEGRADABLE') {
         bio++;
       } else if (cat == 'NON-BIODEGRADABLE') {
@@ -373,28 +373,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             child: GestureDetector(
               onTap: onActionTap,
               child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionLabel,
-                    style: GoogleFonts.manrope(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      actionLabel,
+                      style: GoogleFonts.manrope(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 12,
                       color: AppTheme.primary,
                     ),
-                  ),
-                  const SizedBox(width: 3),
-                  const Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 12,
-                    color: AppTheme.primary,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
           ),
       ],
     );
@@ -630,7 +630,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: AppTheme.onSurfaceVariant.withValues(
-                                    alpha: 0.65,
+                                    alpha: 0.78,
                                   ),
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -720,7 +720,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   opacity: 0.08,
                   child: Transform.rotate(
                     angle: 0.3,
-                    child: const Icon(Icons.eco, size: 160, color: Colors.white),
+                    child: const Icon(
+                      Icons.eco,
+                      size: 160,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),

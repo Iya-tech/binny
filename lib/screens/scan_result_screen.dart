@@ -344,7 +344,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         widget.photo.path.startsWith('blob:') ||
         widget.photo.path.isEmpty ||
         widget.photo.path == 'placeholder';
-    if (isNetworkOrWeb) {
+    final bool hasLocalFile =
+        !isNetworkOrWeb && await File(widget.photo.path).exists();
+    if (!hasLocalFile) {
       await SharePlus.instance.share(ShareParams(text: text));
     } else {
       BuildContext? loadingDialogContext;
@@ -391,10 +393,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           );
         }
       } catch (e) {
+        debugPrint('Watermarked share failed, falling back to text share: $e');
         closeLoadingDialog();
-        await SharePlus.instance.share(
-          ShareParams(files: [widget.photo], text: text),
-        );
+        await SharePlus.instance.share(ShareParams(text: text));
       }
     }
   }

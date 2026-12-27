@@ -20,7 +20,7 @@ class _DisposalTipsScreenState extends State<DisposalTipsScreen> {
   void initState() {
     super.initState();
     // Increment the RA 9003 legislation read view count for gamification milestones
-    GamificationService.incrementRa9003ViewCount();
+    GamificationService.incrementRa9003ViewCount().catchError((_) => 0);
   }
 
   Color get _categoryColor => widget.result.categoryColor;

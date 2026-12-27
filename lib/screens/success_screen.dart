@@ -28,61 +28,61 @@ class SuccessScreen extends StatelessWidget {
                 child: BinnyResponsiveBody(
                   maxWidth: 460,
                   child: ClipRRect(
-                  borderRadius: BorderRadius.circular(32),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(32.0),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(32),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.4),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 32,
-                            offset: const Offset(0, 16),
+                    borderRadius: BorderRadius.circular(32),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(32.0),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.4),
+                            width: 1.5,
                           ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          _buildSuccessHero(),
-
-                          const SizedBox(height: 36),
-
-                          Text(
-                            'Success!',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.onSurface,
-                              letterSpacing: -1.0,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 32,
+                              offset: const Offset(0, 16),
                             ),
-                          ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            _buildSuccessHero(),
 
-                          const SizedBox(height: 16),
+                            const SizedBox(height: 36),
 
-                          _buildSuccessMessage(email),
+                            Text(
+                              'Success!',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.onSurface,
+                                letterSpacing: -1.0,
+                              ),
+                            ),
 
-                          const SizedBox(height: 36),
+                            const SizedBox(height: 16),
 
-                          // Direct navigation back to Login
-                          _buildActionButton(context),
+                            _buildSuccessMessage(email),
 
-                          const SizedBox(height: 24),
+                            const SizedBox(height: 36),
 
-                          _buildLoginFooter(context),
-                        ],
+                            // Direct navigation back to Login
+                            _buildActionButton(context),
+
+                            const SizedBox(height: 24),
+
+                            _buildLoginFooter(context),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 ),
               ),
             ),

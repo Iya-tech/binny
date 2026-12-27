@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_theme.dart';
 import 'history_service.dart';
 
 class BadgeItem {
@@ -60,11 +61,22 @@ class GamificationService {
   static const String _ra9003Key = 'ra_9003_view_count';
   static const String _unlockedBadgesKey = 'binny_unlocked_badges';
   static const String _highWaterPointsKey = 'binny_high_water_points';
+  static const String _lifetimePointsKey = 'binny_lifetime_points';
+  static const String _awardedScanIdsKey = 'binny_awarded_scan_ids';
+  static const int _maxTrackedAwardedIds = 2000;
 
-  static String _scopedKey(String base) {
-    final uid = HistoryService.currentUid();
-    if (uid != null && uid.isNotEmpty) {
-      return '${base}_$uid';
+  static Future<void> _pointsQueue = Future<void>.value();
+
+  static Future<T> _enqueuePoints<T>(Future<T> Function() action) {
+    final next = _pointsQueue.then((_) => action());
+    _pointsQueue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  static String _scopedKey(String base, {String? uid}) {
+    final effectiveUid = uid ?? HistoryService.currentUid();
+    if (effectiveUid != null && effectiveUid.isNotEmpty) {
+      return '${base}_$effectiveUid';
     }
     return base;
   }
@@ -77,7 +89,7 @@ class GamificationService {
   }
 
   static int getPointsForCategory(String category) {
-    switch (category.toUpperCase()) {
+    switch (AppTheme.normalizeCategory(category)) {
       case 'BIODEGRADABLE':
         return 10;
       case 'NON-BIODEGRADABLE':
@@ -164,18 +176,98 @@ class GamificationService {
     return total;
   }
 
-  /// Returns persistent total points (high-water mark so deleting old logs or
-  /// reaching the 200-item history cap never demotes the user's earned XP/rank).
-  static Future<int> getPersistentTotalPoints(List<HistoryItem> history) async {
-    final computed = calculateTotalPoints(history);
-    final prefs = await SharedPreferences.getInstance();
-    final key = _scopedKey(_highWaterPointsKey);
-    final stored = prefs.getInt(key) ?? 0;
-    final best = computed > stored ? computed : stored;
-    if (best != stored) {
-      await prefs.setInt(key, best);
-    }
-    return best;
+  /// Returns persistent lifetime points. Tracks awarded scan IDs so deleting
+  /// or clearing scan history never demotes the user's rank, while every
+  /// subsequent new scan still increments lifetime XP immediately.
+  static Future<int> getPersistentTotalPoints(
+    List<HistoryItem> history, {
+    String? uid,
+  }) {
+    return _enqueuePoints(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final lifetimeKey = _scopedKey(_lifetimePointsKey, uid: uid);
+      final awardedIdsKey = _scopedKey(_awardedScanIdsKey, uid: uid);
+      final legacyHighWaterKey = _scopedKey(_highWaterPointsKey, uid: uid);
+
+      final int? storedLifetime = prefs.getInt(lifetimeKey);
+      final int legacyHighWater = prefs.getInt(legacyHighWaterKey) ?? 0;
+      final List<String> existingAwardedList =
+          prefs.getStringList(awardedIdsKey) ?? const [];
+      final Set<String> awardedIds = existingAwardedList.toSet();
+
+      final List<HistoryItem> sortedHistory = List.from(history)
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+      int runningStreak = 0;
+      DateTime? lastDate;
+      int totalFromHistory = 0;
+      int newlyAwardedPoints = 0;
+      final List<String> newIds = [];
+
+      for (final item in sortedHistory) {
+        final date = _utcDay(item.timestamp);
+        if (lastDate == null) {
+          runningStreak = 1;
+        } else {
+          final diff = date.difference(lastDate).inDays;
+          if (diff == 1) {
+            runningStreak++;
+          } else if (diff > 1) {
+            runningStreak = 1;
+          }
+        }
+        lastDate = date;
+
+        final pts =
+            (getPointsForCategory(item.category) *
+                    getStreakMultiplier(runningStreak))
+                .round();
+        totalFromHistory += pts;
+        if (!awardedIds.contains(item.id)) {
+          newlyAwardedPoints += pts;
+          newIds.add(item.id);
+        }
+      }
+
+      if (storedLifetime == null) {
+        final int initialLifetime = totalFromHistory > legacyHighWater
+            ? totalFromHistory
+            : legacyHighWater;
+        final List<String> initialAwarded = [...existingAwardedList, ...newIds];
+        final trimmed = initialAwarded.length > _maxTrackedAwardedIds
+            ? initialAwarded.sublist(
+                initialAwarded.length - _maxTrackedAwardedIds,
+              )
+            : initialAwarded;
+        await prefs.setInt(lifetimeKey, initialLifetime);
+        await prefs.setStringList(awardedIdsKey, trimmed);
+        if (legacyHighWater > 0) {
+          await prefs.remove(legacyHighWaterKey);
+        }
+        return initialLifetime;
+      }
+
+      int updated = storedLifetime;
+      if (newIds.isNotEmpty) {
+        updated += newlyAwardedPoints;
+        if (totalFromHistory > updated) {
+          updated = totalFromHistory;
+        }
+        final List<String> nextAwarded = [...existingAwardedList, ...newIds];
+        final trimmed = nextAwarded.length > _maxTrackedAwardedIds
+            ? nextAwarded.sublist(nextAwarded.length - _maxTrackedAwardedIds)
+            : nextAwarded;
+        await prefs.setInt(lifetimeKey, updated);
+        await prefs.setStringList(awardedIdsKey, trimmed);
+        return updated;
+      }
+
+      if (totalFromHistory > updated) {
+        updated = totalFromHistory;
+        await prefs.setInt(lifetimeKey, updated);
+      }
+      return updated;
+    });
   }
 
   static Future<ScanPointsInfo> getPointsInfoForItem(
@@ -271,20 +363,21 @@ class GamificationService {
     );
   }
 
-  static Future<int> incrementRa9003ViewCount() async {
+  static Future<int> incrementRa9003ViewCount({String? uid}) async {
+    // Run getter first so any legacy unscoped count migrates before incrementing.
+    final current = await getRa9003ViewCount(uid: uid);
     final prefs = await SharedPreferences.getInstance();
-    final key = _scopedKey(_ra9003Key);
-    final current = prefs.getInt(key) ?? 0;
+    final key = _scopedKey(_ra9003Key, uid: uid);
     final next = current + 1;
     await prefs.setInt(key, next);
     HistoryService.notifyChanged();
     return next;
   }
 
-  static Future<int> getRa9003ViewCount() async {
+  static Future<int> getRa9003ViewCount({String? uid}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final key = _scopedKey(_ra9003Key);
+    final key = _scopedKey(_ra9003Key, uid: uid);
     int? count = prefs.getInt(key);
     if (count == null && key != _ra9003Key) {
       final legacy = prefs.getInt(_ra9003Key);
@@ -297,15 +390,15 @@ class GamificationService {
     return count ?? 0;
   }
 
-  static Future<void> clearUserGamificationData() async {
+  static Future<void> clearUserGamificationData({String? uid}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_scopedKey(_ra9003Key));
+    await prefs.remove(_scopedKey(_ra9003Key, uid: uid));
     await prefs.remove(_ra9003Key);
-    await prefs.remove(_scopedKey(_unlockedBadgesKey));
-    await prefs.remove(_scopedKey(_highWaterPointsKey));
+    await prefs.remove(_scopedKey(_unlockedBadgesKey, uid: uid));
+    await prefs.remove(_scopedKey(_highWaterPointsKey, uid: uid));
+    await prefs.remove(_scopedKey(_lifetimePointsKey, uid: uid));
+    await prefs.remove(_scopedKey(_awardedScanIdsKey, uid: uid));
   }
-
-  static Future<void> clearRa9003ViewCount() => clearUserGamificationData();
 
   static int calculateStreakDays(List<HistoryItem> history) {
     if (history.isEmpty) return 0;
@@ -351,16 +444,18 @@ class GamificationService {
     bool persistUnlocks = true,
   }) async {
     final int bioCount = history
-        .where((e) => e.category.toUpperCase() == 'BIODEGRADABLE')
+        .where((e) => AppTheme.normalizeCategory(e.category) == 'BIODEGRADABLE')
         .length;
     final int nonBioCount = history
-        .where((e) => e.category.toUpperCase() == 'NON-BIODEGRADABLE')
+        .where(
+          (e) => AppTheme.normalizeCategory(e.category) == 'NON-BIODEGRADABLE',
+        )
         .length;
     final int recCount = history
-        .where((e) => e.category.toUpperCase() == 'RECYCLABLE')
+        .where((e) => AppTheme.normalizeCategory(e.category) == 'RECYCLABLE')
         .length;
     final int hazCount = history
-        .where((e) => e.category.toUpperCase() == 'HAZARDOUS')
+        .where((e) => AppTheme.normalizeCategory(e.category) == 'HAZARDOUS')
         .length;
     final int viewCount = await getRa9003ViewCount();
     final int streakCount = calculateStreakDays(history);

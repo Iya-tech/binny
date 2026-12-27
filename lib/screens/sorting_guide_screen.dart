@@ -46,7 +46,6 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
           'Organic waste that naturally decomposes over time. When disposed of correctly, it can be turned into compost that enriches the soil and reduces the need for chemical fertilizers.',
       icon: Icons.compost_rounded,
       color: Color(0xFF2E7D32),
-      bgColor: Color(0xFFE8F5E9),
       gradientColors: [Color(0xFF1B5E20), Color(0xFF388E3C)],
       examples: [
         'Food Scraps',
@@ -77,7 +76,6 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
           'Synthetic materials that cannot be broken down naturally by the environment. These items persist in landfills for hundreds of years if not managed properly.',
       icon: Icons.delete_forever_rounded,
       color: Color(0xFFB71C1C),
-      bgColor: Color(0xFFFFEBEE),
       gradientColors: [Color(0xFF7F0000), Color(0xFFE53935)],
       examples: [
         'Plastic Bags',
@@ -107,7 +105,6 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
           'Items that can be processed and transformed into new products, reducing the need for raw materials and lowering pollution. Proper segregation is the first step to recycling.',
       icon: Icons.recycling_rounded,
       color: Color(0xFF1565C0),
-      bgColor: Color(0xFFE3F2FD),
       gradientColors: [Color(0xFF0D47A1), Color(0xFF1976D2)],
       examples: [
         'Glass Bottles',
@@ -139,7 +136,6 @@ class _SortingGuideScreenState extends State<SortingGuideScreen> {
           'Dangerous materials that pose risks to human health and the environment. These items require special handling and must never be thrown in regular trash bins.',
       icon: Icons.warning_amber_rounded,
       color: Color(0xFFE65100),
-      bgColor: Color(0xFFFFF3E0),
       gradientColors: [Color(0xFFBF360C), Color(0xFFFF6D00)],
       examples: [
         'Batteries',
@@ -556,7 +552,6 @@ class _CategoryData {
   final String description;
   final IconData icon;
   final Color color;
-  final Color bgColor;
   final List<Color> gradientColors;
   final List<String> examples;
   final List<String> disposalSteps;
@@ -569,7 +564,6 @@ class _CategoryData {
     required this.description,
     required this.icon,
     required this.color,
-    required this.bgColor,
     required this.gradientColors,
     required this.examples,
     required this.disposalSteps,

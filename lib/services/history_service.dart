@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_theme.dart';
 
 class HistoryItem {
   final String id;
@@ -45,7 +46,7 @@ class HistoryItem {
           json['id']?.toString() ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: json['name']?.toString() ?? 'Unknown',
-      category: json['category']?.toString() ?? 'NON-BIODEGRADABLE',
+      category: AppTheme.normalizeCategory(json['category']?.toString()),
       description: json['description']?.toString() ?? '',
       imagePath: json['imagePath']?.toString() ?? '',
       timestamp: tsRaw != null

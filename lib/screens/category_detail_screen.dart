@@ -38,7 +38,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   void initState() {
     super.initState();
     // Count reading category RA 9003 guidance toward the RA 9003 Scholar badge
-    GamificationService.incrementRa9003ViewCount();
+    GamificationService.incrementRa9003ViewCount().catchError((_) => 0);
   }
 
   String get title => widget.title;

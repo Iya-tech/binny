@@ -199,116 +199,116 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
       constraints: const BoxConstraints(maxWidth: 320),
       child: AspectRatio(
         aspectRatio: 4 / 5,
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Blurred visual treatment to signal image quality issue to the user
-            Opacity(
-              opacity: 0.6,
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: Transform.scale(
-                  scale: 1.05,
-                  child: _buildPreviewImage(),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Blurred visual treatment to signal image quality issue to the user
+              Opacity(
+                opacity: 0.6,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Transform.scale(
+                    scale: 1.05,
+                    child: _buildPreviewImage(),
+                  ),
                 ),
               ),
-            ),
 
-            // Error Overlay Interface (bg-error/10)
-            Container(
-              color: AppTheme.error.withValues(alpha: 0.1),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.1),
-                            blurRadius: 20,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.warning_amber_rounded,
-                        color: AppTheme.error,
-                        size: 48,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.onSurface.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(
-                          999,
-                        ), // rounded-full
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.visibility_off_rounded,
-                            color: Colors.white,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            widget.errorType == "OUT OF SCOPE"
-                                ? "UNRECOGNIZED"
-                                : widget.errorType,
-                            style: GoogleFonts.manrope(
-                              color: Colors.white,
-                              fontSize: 14, // adjusted to match text-sm
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.5, // tracking-wide
+              // Error Overlay Interface (bg-error/10)
+              Container(
+                color: AppTheme.error.withValues(alpha: 0.1),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.1),
+                              blurRadius: 20,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.warning_amber_rounded,
+                          color: AppTheme.error,
+                          size: 48,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.onSurface.withValues(alpha: 0.8),
+                          borderRadius: BorderRadius.circular(
+                            999,
+                          ), // rounded-full
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.visibility_off_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              widget.errorType == "OUT OF SCOPE"
+                                  ? "UNRECOGNIZED"
+                                  : widget.errorType,
+                              style: GoogleFonts.manrope(
+                                color: Colors.white,
+                                fontSize: 14, // adjusted to match text-sm
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.5, // tracking-wide
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
 
-            // Leaf Motif
-            Positioned(
-              bottom: 16,
-              right: 16,
-              child: Opacity(
-                opacity: 0.1,
-                child: const Icon(
-                  Icons.eco_rounded,
-                  size: 60,
-                  color: Colors.black,
+              // Leaf Motif
+              Positioned(
+                bottom: 16,
+                right: 16,
+                child: Opacity(
+                  opacity: 0.1,
+                  child: const Icon(
+                    Icons.eco_rounded,
+                    size: 60,
+                    color: Colors.black,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -381,25 +381,32 @@ class _GalleryErrorScreenState extends State<GalleryErrorScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: onPressed,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: isPrimary ? Colors.white : AppTheme.primary,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
                   color: isPrimary ? Colors.white : AppTheme.primary,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.2,
+                  size: 20,
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 16,
+                      color: isPrimary ? Colors.white : AppTheme.primary,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

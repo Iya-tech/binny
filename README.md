@@ -41,10 +41,11 @@ lib/
 │   └── app_theme.dart            # Mint-white palette, gradients, and category design tokens
 ├── utils/
 │   ├── image_utils.dart          # Background isolate blur detector & share watermarker
-│   └── privacy_dialog.dart       # Privacy policy modal bottom sheet
+│   └── privacy_dialog.dart       # Privacy Policy & Terms of Service modal bottom sheet
 ├── widgets/
 │   ├── binny_top_bar.dart        # Frosted top navigation bar
-│   └── binny_bottom_nav.dart     # Floating pill bottom navigation bar
+│   ├── binny_bottom_nav.dart     # Floating pill bottom navigation bar
+│   └── responsive_layout.dart    # Centered max-width container for tablet & desktop web
 └── screens/
     ├── splash_screen.dart
     ├── privacy_consent_screen.dart
@@ -107,7 +108,7 @@ lib/
    flutter run
    ```
 
-   For release or web builds, inject the API key at compile time rather than bundling `.env`:
+   For public release or web deployments, remove `- .env` from `pubspec.yaml` assets and inject the API key at compile time (or route Gemini calls through a backend proxy such as Firebase Cloud Functions with App Check):
    ```bash
    flutter build web --release --dart-define=GEMINI_API_KEY=your_gemini_api_key_here
    ```
@@ -122,7 +123,7 @@ flutter test
 ## Security Practices
 
 - API keys (`.env`) and platform Firebase config files (`lib/firebase_options.dart`, `google-services.json`) are excluded from version control via `.gitignore`, with template files provided for local setup.
-- Release and web builds support compile-time secret injection via `--dart-define=GEMINI_API_KEY=...`.
+- Release and web builds support compile-time secret injection via `--dart-define=GEMINI_API_KEY=...` (remove `- .env` from `pubspec.yaml` assets before shipping production artifacts so local keys are never bundled).
 - Account deletion requires password re-authentication and cleans up Firestore user profiles, feedback records, Firebase Storage uploads, and local cache.
 - Local scan history and badge progress are scoped per authenticated user UID to prevent cross-account data leakage on shared devices.
 - Password reset flows avoid leaking account existence to mitigate user enumeration.

@@ -50,6 +50,34 @@ class AppTheme {
     Color(0xFFFF6D00),
   ];
 
+  /// Normalizes any raw category string into one of the four canonical RA 9003 values.
+  static String normalizeCategory(String? raw) {
+    final cleaned = (raw ?? '').trim().toUpperCase().replaceAll('_', '-');
+    if (cleaned == 'NON-BIODEGRADABLE' ||
+        cleaned == 'NON BIODEGRADABLE' ||
+        cleaned == 'NONBIODEGRADABLE' ||
+        cleaned.contains('NON-BIO') ||
+        cleaned.contains('NON BIO') ||
+        cleaned.contains('RESIDUAL')) {
+      return 'NON-BIODEGRADABLE';
+    }
+    if (cleaned == 'BIODEGRADABLE' ||
+        cleaned.contains('ORGANIC') ||
+        cleaned.contains('COMPOST')) {
+      return 'BIODEGRADABLE';
+    }
+    if (cleaned == 'RECYCLABLE' || cleaned.contains('RECYCL')) {
+      return 'RECYCLABLE';
+    }
+    if (cleaned == 'HAZARDOUS' ||
+        cleaned.contains('TOXIC') ||
+        cleaned.contains('SPECIAL') ||
+        cleaned.contains('E-WASTE')) {
+      return 'HAZARDOUS';
+    }
+    return 'NON-BIODEGRADABLE';
+  }
+
   static Color getCategoryColor(String? category) {
     switch (category?.toUpperCase()) {
       case 'BIODEGRADABLE':
@@ -112,18 +140,6 @@ class AppTheme {
 
   static const Gradient leafGradient = LinearGradient(
     colors: [Color(0xFF0D631B), Color(0xFF2E7D32)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const Gradient heroGradient = LinearGradient(
-    colors: [Color(0xFF0A5215), Color(0xFF1B7A28), Color(0xFF3D9E3A)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const Gradient surfaceGradient = LinearGradient(
-    colors: [Color(0xFFFAFCFA), Color(0xFFF4F8F5)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
