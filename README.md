@@ -2,7 +2,7 @@
 
 An AI-powered mobile and web waste segregation assistant built with Flutter, Firebase, and Google Gemini, designed to help Philippine households sort solid waste accurately in compliance with **Republic Act No. 9003** (Ecological Solid Waste Management Act of 2000).
 
-Originally developed as an Applications Development and Emerging Technologies (COMP 019) project at Polytechnic University of the Philippines (Quezon City Campus), and later hardened through static, dependency, and dynamic security testing (SAST, SCA, and DAST).
+Originally developed as an Applications Development and Emerging Technologies (COMP 019) project at Polytechnic University of the Philippines (Quezon City Campus).
 
 ## Key Features
 
