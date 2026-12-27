@@ -4,6 +4,19 @@ An AI-powered mobile app for waste segregation, built with Flutter, Firebase, an
 
 Originally developed as an Applications Development and Emerging Technologies (COMP 019) project at Polytechnic University of the Philippines (Quezon City Campus).
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/home.webp" width="180" alt="Home screen with a level card, a Scan Waste button, and recent scans">
+  <img src="docs/screenshots/scan-result.webp" width="180" alt="Scan result for a plastic bottle, marked as recyclable">
+  <img src="docs/screenshots/scan-history.webp" width="180" alt="Scan History with a search box, filters, and three past scans">
+  <img src="docs/screenshots/sorting-guide.webp" width="180" alt="Sorting Guide with one card for each type of waste">
+  <img src="docs/screenshots/recyclable-guide.webp" width="180" alt="Recyclable guide with common examples and steps to dispose of them">
+  <img src="docs/screenshots/profile.webp" width="180" alt="Profile screen with eco points and badges to unlock">
+</p>
+
+Screens from a test account. The scanned photos are from [TrashNet](https://github.com/garythung/trashnet).
+
 ## Key Features
 
 - **AI Waste Classification (Gemini 2.5 Flash):** Point your camera or upload from your photo gallery to classify items into the four RA 9003 waste streams: **Biodegradable**, **Recyclable**, **Non-Biodegradable**, and **Hazardous**.
