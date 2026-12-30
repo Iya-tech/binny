@@ -2,7 +2,7 @@
 
 An AI-powered mobile app for waste segregation, built with Flutter, Firebase, and Google Gemini to help Philippine households sort solid waste accurately in compliance with **Republic Act No. 9003** (Ecological Solid Waste Management Act of 2000).
 
-Originally developed as an Applications Development and Emerging Technologies (COMP 019) project at Polytechnic University of the Philippines (Quezon City Campus).
+Originally developed in 2026 as an Applications Development and Emerging Technologies (COMP 019) project at Polytechnic University of the Philippines (Quezon City Campus). The app is not released to the public.
 
 ## Screenshots
 
